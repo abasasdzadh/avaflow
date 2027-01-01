@@ -7,7 +7,7 @@
     "license": "Apache-2.0",
     "note": "Pinned >= ded454f (first Apache-2.0 revision). AvaFlow builds against upstream main with the Zapformer streaming fixes (>= 388ffb2); no engine code is copied into AvaFlow."
   },
-  "catalog_refresh_url": "https://raw.githubusercontent.com/abasasdzadh/avaflow/main/catalog/models.json",
+  "catalog_refresh_url": "https://raw.githubusercontent.com/avaflow-app/avaflow/main/catalog/models.json",
   "upstream_repo": "https://huggingface.co/TelegramMessenger/TinyASR",
   "packs": [
     {

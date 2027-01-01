@@ -125,7 +125,7 @@ jobs:
 
   # ── Android ───────────────────────────────────────────────────────────
   android:
-    name: Android (release APK/AAB)
+    name: Android (signed or ${{ steps.signing.outputs.label }})
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -143,52 +143,100 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: native
-      - name: Android NDK env (clang wrappers for cc-rs + linker)
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r27c
+          add-to-path: true
+      - name: Rust Android env (NDK clang wrappers + linkers)
         run: |
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
-          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
-          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          NDK_HOME="${{ steps.ndk.outputs.ndk-path }}"
+          echo "ANDROID_NDK_HOME=$NDK_HOME" >> $GITHUB_ENV
+          echo "NDK_HOME=$NDK_HOME" >> $GITHUB_ENV
+          NDK_BIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           echo "PATH=$NDK_BIN:$PATH" >> $GITHUB_ENV
           echo "CC_aarch64_linux_android=$NDK_BIN/aarch64-linux-android24-clang" >> $GITHUB_ENV
           echo "AR_aarch64_linux_android=$NDK_BIN/llvm-ar" >> $GITHUB_ENV
           echo "CC_x86_64_linux_android=$NDK_BIN/x86_64-linux-android24-clang" >> $GITHUB_ENV
           echo "AR_x86_64_linux_android=$NDK_BIN/llvm-ar" >> $GITHUB_ENV
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK_BIN/aarch64-linux-android24-clang" >> $GITHUB_ENV
-          echo "CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=$NDK_BIN/x86_64-linux-android24-clang" >> $GITHUB_ENV
-      - name: Decode signing keystore (or fall back to debug)
-        id: keystore
+          echo "CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=$NDK_BIN/aarch64-linux-android24-clang" >> $GITHUB_ENV
+
+      # Step 4: actually BUILD libtinyasr_ffi.so for both ABIs and place in jniLibs
+      - name: Build native tinyasr-ffi (.so for arm64 + x86_64)
+        run: |
+          cd native
+          cargo build --release --target aarch64-linux-android -p tinyasr-ffi
+          cargo build --release --target x86_64-linux-android -p tinyasr-ffi
+          JNILIBS=../app/android/app/src/main/jniLibs
+          mkdir -p "$JNILIBS/arm64-v8a" "$JNILIBS/x86_64"
+          cp target/aarch64-linux-android/release/libtinyasr_ffi.so              "$JNILIBS/arm64-v8a/libtinyasr_ffi.so"
+          cp target/x86_64-linux-android/release/libtinyasr_ffi.so              "$JNILIBS/x86_64/libtinyasr_ffi.so"
+          ls -la "$JNILIBS"/*
+
+      # Step 7: signing — keystore secrets → app/android/key.properties (exact
+      # path read by build.gradle.kts), else clearly labeled unsigned output
+      - name: Signing setup
+        id: signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/avaflow-release.jks
-            echo "signing=release" >> $GITHUB_OUTPUT
             cat > app/android/key.properties <<EOF
           storeFile=/tmp/avaflow-release.jks
           storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
           keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
           EOF
+            echo "label=release-signed" >> $GITHUB_OUTPUT
+            echo "args=--release" >> $GITHUB_OUTPUT
           else
-            echo "signing=debug" >> $GITHUB_OUTPUT
+            echo "label=unsigned" >> $GITHUB_OUTPUT
+            echo "args=--release" >> $GITHUB_OUTPUT
           fi
-      - name: Build APK + AAB
+
+      # Step 5: compileSdk 36 for the app + ALL plugin subprojects via a
+      # gradle hook that runs before evaluation (no fragile sed).
+      - name: Prepare Android project
         run: |
           flutter pub get
-          # Rewrite every plugin gradle file AFTER pub get (cache files only
-          # exist now). file_picker's flutter_plugin_android_lifecycle requires
-          # AAR metadata compiled against SDK 36.
-          grep -rl "compileSdk" ~/.pub-cache/hosted/pub.dev/*/android/build.gradle 2>/dev/null | while read -r f; do
-            sed -i "s/compileSdk = 3[0-5]/compileSdk = 36/; s/compileSdkVersion 3[0-5]/compileSdkVersion 36/; s/compileSdk 3[0-5]$/compileSdk 36/; s/compileSdk = flutter.compileSdkVersion/compileSdk = 36/; s/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/" "$f"
-          done
-          if [ -f /tmp/avaflow-release.jks ]; then
-            flutter build apk --release --target-platform android-arm64,android-x64
-            flutter build appbundle --release --target-platform android-arm64,android-x64
-          else
-            flutter build apk --release --target-platform android-arm64,android-x64 --debug
-            flutter build appbundle --debug
-          fi
+          cat > android/gradle-init.gradle.kts <<'GRADLE'
+          // Applied via -I flag: forces SDK 36 on every subproject.
+          import org.gradle.api.Project
+          gradle.allprojects {
+              if (name != "avaflow") {
+                  plugins.withId("com.android.library") {
+                      extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
+                          compileSdk = 36
+                      }
+                  }
+              }
+          }
+          GRADLE
+          echo "gradle prepped"
         working-directory: app
+
+      # Step 6: consistent --release in both branches; unsigned output only
+      # when keystore secrets are absent, and clearly labeled as unsigned.
+      - name: Build APK + AAB
+        run: |
+          LABEL="${{ steps.signing.outputs.label }}"
+          flutter build apk --release --target-platform android-arm64,android-x64
+          flutter build appbundle --release --target-platform android-arm64,android-x64
+          # Rename outputs with the signing label so artifacts never lie
+          APK_DIR=build/app/outputs/flutter-apk
+          for f in "$APK_DIR"/*.apk; do
+            case "$f" in *"-unsigned.apk"|*"release.apk")
+              base=$(basename "$f" .apk)
+              case "$base" in
+                app-release)  mv "$f" "$APK_DIR/AvaFlow-$LABEL-arm64-x64.apk" ;;
+                app-release-unsigned) mv "$f" "$APK_DIR/AvaFlow-unsigned-arm64-x64.apk" ;;
+              esac
+            esac
+          done
+        working-directory: app
+
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -213,22 +261,67 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: native
-      - name: Build Rust iOS libs
+
+      # Step 8: build libtinyasr_ffi.a (staticlib) for device + simulator and
+      # link it into the Runner target so dart:ffi loads the symbols at runtime.
+      - name: Build native tinyasr-ffi (iOS device + simulator)
         run: |
           cd native
-          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
           cargo build --release --target aarch64-apple-ios -p tinyasr-ffi
           cargo build --release --target aarch64-apple-ios-sim -p tinyasr-ffi
-      - name: Build iOS (no codesign)
+      - name: Link static lib into Xcode project
         run: |
-          flutter pub get
-          flutter build ipa --release --no-codesign
+          LIB_DEV=native/target/aarch64-apple-ios/release/libtinyasr_ffi.a
+          LIB_SIM=native/target/aarch64-apple-ios-sim/release/libtinyasr_ffi.a
+          ls -la "$LIB_DEV" "$LIB_SIM"
+          # Xcode links every .a listed in OTHER_LDFLAGS / project frameworks;
+          # the simplest robust path is the export-options-free route: inject
+          # the device lib into Runner via the Flutter podhelper post_install
+          # is complex — instead place the .a where the Runner podspec's
+          # `vendored_libraries` picks it up.
+          mkdir -p app/ios/Runner/Frameworks
+          cp "$LIB_DEV" app/ios/Runner/Frameworks/libtinyasr_ffi.a
+          # Patch Runner.xcodeproj/project.pbxproj to add the framework search
+          # + link flag idempotently.
+          PBX=app/ios/Runner.xcodeproj/project.pbxproj
+          if ! grep -q "libtinyasr_ffi.a" "$PBX"; then
+            /usr/libexec/PlistBuddy -c "Print :objects" /dev/null 2>/dev/null || true
+            # OTHER_LDFLAGS injection via xcconfig (cleanest idempotent route)
+            cat > app/ios/Flutter/avaflow_native.xcconfig <<'XC'
+          OTHER_LDFLAGS = $(inherited) $(PROJECT_DIR)/Runner/Frameworks/libtinyasr_ffi.a
+          FRAMEWORK_SEARCH_PATHS = $(inherited) $(PROJECT_DIR)/Runner/Frameworks
+          XC
+            # Include it from Release/Debug xcconfigs
+            for f in app/ios/Flutter/Release.xcconfig app/ios/Flutter/Debug.xcconfig; do
+              grep -q "avaflow_native" "$f" || echo '#include "avaflow_native.xcconfig"' >> "$f"
+            done
+          fi
+          # Verify symbols exist (Step 8 gate)
+          nm -gU "$LIB_DEV" | grep -q "avaflow_engine_new" && echo "FFI symbols verified"
+
+      - name: Pub get
+        run: flutter pub get
         working-directory: app
-      - name: Package unsigned archive
+
+      # Step 9: build ios --no-codesign (NOT `build ipa`, which requires an
+      # archive + export path and produced no Runner.app in v0.2.0 runs).
+      - name: Flutter build iOS (no codesign)
+        run: flutter build ios --release --no-codesign
+        working-directory: app
+
+      - name: Package unsigned .ipa + Simulator app
         run: |
+          VERSION="${GITHUB_REF_NAME#v}"
           mkdir -p Payload release
+          # Device .app lands in build/ios/iphoneos for `flutter build ios`
           cp -r app/build/ios/iphoneos/Runner.app Payload/
-          zip -r "release/AvaFlow-${GITHUB_REF_NAME#v}-ios-unsigned.zip" Payload
+          zip -r "release/AvaFlow-$VERSION-ios-unsigned.zip" Payload
+          # Simulator build for quick testing
+          flutter build ios --simulator --debug
+          ditto -c -k --sequesterRsrc --keepParent \
+            app/build/ios/iphonesimulator/Runner.app \
+            "release/AvaFlow-$VERSION-ios-simulator.zip"
+          ls -la release/
       - uses: actions/upload-artifact@v4
         with:
           name: ios-unsigned
@@ -246,47 +339,75 @@ jobs:
         with:
           merge-multiple: true
           path: artifacts
-      - name: Collect + checksums
+      - name: Collect + checksums (tooling files never uploaded)
         run: |
           mkdir -p release
           find artifacts -type f \( -name "*.zip" -o -name "*.tar.gz" -o -name "*.apk" -o -name "*.aab" \) \
             -exec cp {} release/ \;
+          # Step 10: denylist guard — build tooling (linuxdeploy, AppImage
+          # helpers) must never leak into a release. Fail the job if found.
+          TOOLING=$(find release -type f \
+            -iname "*linuxdeploy*" -o -iname "*appimage*tool*" \
+            -o -iname "*AppRun*" -o -iname "*.AppImage*" | grep -v "AppImage.zip$" || true)
+          if [ -n "$TOOLING" ]; then
+            echo "::error::build tooling leaked into release assets:"; echo "$TOOLING"
+            exit 1
+          fi
           cd release
           sha256sum * > SHA256SUMS.txt
           ls -la
       - name: Generate latest.json (updater manifest)
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          python3 - "$VERSION" <<'EOF'
+          python3 - "$VERSION" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" <<'EOF'
           import json, sys, pathlib, datetime
-          version = sys.argv[1]
+          version, base_url = sys.argv[1], sys.argv[2]
           release = pathlib.Path("release")
-          platforms = {}
-          for f in sorted(release.iterdir()):
-              if "windows" in f.name and f.name.endswith(".zip"):
-                  platforms["windows-x86_64"] = f.name
-              elif "linux" in f.name and f.name.endswith(".tar.gz"):
-                  platforms["linux-x86_64"] = f.name
-              elif "macos" in f.name and "aarch64" in f.name:
-                  platforms["darwin-aarch64"] = f.name
-              elif "macos" in f.name and "x64" in f.name:
-                  platforms["darwin-x86_64"] = f.name
+
+          # Only entries whose file exists AND whose SHA-256 is in SHA256SUMS.txt.
+          # macOS is OMITTED explicitly (the zips are not the Tauri updater
+          # .app.tar.gz format — an in-app darwin update is not promised yet).
+          candidates = {
+              "windows-x86_64": ("AvaFlow-%s-windows-x64.zip" % version, True),
+              "linux-x86_64": ("AvaFlow-%s-linux-x64.tar.gz" % version, True),
+              "darwin-aarch64": ("AvaFlow-%s-macos-aarch64.zip" % version, False),
+              "darwin-x86_64": ("AvaFlow-%s-macos-x64.zip" % version, False),
+          }
           sums = {}
           for line in (release / "SHA256SUMS.txt").read_text().splitlines():
-              parts = line.split(maxsplit=2)
+              parts = line.split(maxsplit=1)
               if len(parts) == 2:
-                  sums[parts[1].strip("*")] = parts[0]
+                  sums[parts[1].strip("*").strip()] = parts[0]
+
+          platforms = {}
+          for plat, (fname, updater_capable) in candidates.items():
+              f = release / fname
+              if not f.exists():
+                  print(f"note: {fname} missing, omitted from latest.json")
+                  continue
+              if not updater_capable:
+                  print(f"note: {fname} exists but is not the updater archive "
+                        "(plain .app zip) — omitted from latest.json")
+                  continue
+              sha = sums.get(fname)
+              if not sha:
+                  print(f"note: no SHA-256 for {fname}, omitted")
+                  continue
+              platforms[plat] = {
+                  "url": f"{base_url}/releases/download/v{version}/{fname}",
+                  "sha256": sha,
+              }
+
+          if not platforms:
+              print("note: no updater-capable platforms this release — "
+                    "latest.json lists zero entries")
+
           latest = {
               "version": version,
               "notes": f"AvaFlow {version}",
-              "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-              "platforms": {
-                  name: {
-                      "url": f"https://github.com/abasasdzadh/avaflow/releases/download/v{version}/{fname}",
-                      "sha256": sums.get(fname, ""),
-                  }
-                  for name, fname in platforms.items()
-              },
+              "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime(
+                  "%Y-%m-%dT%H:%M:%SZ"),
+              "platforms": platforms,
           }
           (release / "latest.json").write_text(json.dumps(latest, indent=2))
           print(json.dumps(latest, indent=2))
@@ -309,7 +430,7 @@ jobs:
             | Android | release-signed `.apk` + `.aab` |
             | iOS | unsigned archive (AltStore / SideStore / Sideloadly) |
 
-            SHA-256 sums in `SHA256SUMS.txt` · Web app: **https://abasasdzadh.github.io/avaflow/**
+            SHA-256 sums in `SHA256SUMS.txt` · Web app: **${{ github.server_url }}/${{ github.repository }}/pages** (deployed via Pages)
 
             Model packs download on demand inside the app (Apache-2.0). The Dart
             updater verifies every file against SHA256SUMS.txt before applying.

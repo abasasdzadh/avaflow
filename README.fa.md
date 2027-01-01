@@ -4,11 +4,11 @@
 
 **تبدیل گفتار به متن — ۱۰۰٪ آفلاین، با تمرکز بر حریم خصوصی، برای همهٔ سکوها.**
 
-Tauri 2 · Rust · React · TinyASR · WebAssembly
+Flutter/Dart · Rust C-ABI (tinyasr FFI) · WebAssembly
 
-[![CI](https://github.com/abasasdzadh/avaflow/actions/workflows/ci.yml/badge.svg)](https://github.com/abasasdzadh/avaflow/actions/workflows/ci.yml)
+[![CI](https://github.com/avaflow-app/avaflow/actions/workflows/ci.yml/badge.svg)](https://github.com/avaflow-app/avaflow/actions/workflows/ci.yml)
 [![مجوز](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![نسخهٔ وب](https://img.shields.io/badge/نسخهٔ_وب-GitHub_Pages-3d8bfd)](https://abasasdzadh.github.io/avaflow/)
+[![نسخهٔ وب](https://img.shields.io/badge/نسخهٔ_وب-GitHub_Pages-3d8bfd)](https://avaflow-app.github.io/avaflow/)
 
 </div>
 
@@ -37,9 +37,9 @@ Tauri 2 · Rust · React · TinyASR · WebAssembly
 | Linux | `.AppImage` / `.deb` / `.rpm` | — |
 | Android | `.apk` امضاشده | نصب مستقیم |
 | iOS | `.ipa` بدون امضا | با AltStore / SideStore / Sideloadly |
-| مرورگر | [abasasdzadh.github.io/avaflow](https://abasasdzadh.github.io/avaflow/) | بدون نصب |
+| مرورگر | [avaflow-app.github.io/avaflow](https://avaflow-app.github.io/avaflow/) | بدون نصب |
 
-فایل‌های انتشار در [صفحهٔ Releases](https://github.com/abasasdzadh/avaflow/releases) + جمع SHA-256 در `SHA256SUMS.txt`.
+فایل‌های انتشار در [صفحهٔ Releases](https://github.com/avaflow-app/avaflow/releases) + جمع SHA-256 در `SHA256SUMS.txt`.
 
 ## شروع سریع
 

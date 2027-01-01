@@ -4,11 +4,11 @@
 
 **Lightweight, 100% offline-first, privacy-focused Speech-to-Text & system-wide dictation.**
 
-Tauri 2 · Rust · React · TinyASR · WebAssembly
+Flutter/Dart · Rust C-ABI (tinyasr FFI) · WebAssembly
 
-[![CI](https://github.com/abasasdzadh/avaflow/actions/workflows/ci.yml/badge.svg)](https://github.com/abasasdzadh/avaflow/actions/workflows/ci.yml)
+[![CI](https://github.com/avaflow-app/avaflow/actions/workflows/ci.yml/badge.svg)](https://github.com/avaflow-app/avaflow/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Web App](https://img.shields.io/badge/Web_App-GitHub_Pages-3d8bfd)](https://abasasdzadh.github.io/avaflow/)
+[![Web App](https://img.shields.io/badge/Web_App-GitHub_Pages-3d8bfd)](https://avaflow-app.github.io/avaflow/)
 
 </div>
 
@@ -41,16 +41,12 @@ Engine: [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) (Apache-2.0, p
 ## Repository layout
 
 ```text
-apps/desktop-mobile/   Tauri 2 app (Windows / macOS / Linux / Android / iOS)
-apps/web/              Browser WASM PWA (GitHub Pages)
-packages/ui/           Shared design system, theme tokens, fonts, i18n
-crates/
-  asr-core/            Engine traits + transcript model
-  audio-io/            symphonia + rubato + cpal → 16 kHz mono f32
-  tinyasr-adapter/     Binding to dkaraush/tinyasr (git-pinned)
-  model-manager/       Catalog, resumable downloads, SHA-256, proxy/mirror, local import
-  post-process/        Persian normalization, spoken punctuation, exporters
-  storage/             SQLite + FTS5 history, settings, hotwords
+app/                   Unified Flutter app (Windows / macOS / Linux / Android / iOS / Web)
+  lib/services/asr/    AsrEngine: dart:ffi (Desktop/Mobile) + WASM (Web)
+  lib/features/        Dictate, Studio, History, Models, Settings, Onboarding
+  lib/data/            Drift SQLite + FTS5 database
+  android/, ios/, windows/, macos/, linux/, web/
+native/tinyasr-ffi/    C-ABI crate: dkaraush/tinyasr (git-pinned) + symphonia decode + rubato
 catalog/               models.json manifest + generator (queries Hugging Face API)
 ```
 

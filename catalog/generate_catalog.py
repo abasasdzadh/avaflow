@@ -15,6 +15,7 @@ stdlib only — no pip dependencies.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import urllib.request
@@ -231,7 +232,7 @@ def main() -> None:
             "license": "Apache-2.0",
             "note": "Pinned >= ded454f (first Apache-2.0 revision). AvaFlow builds against upstream main with the Zapformer streaming fixes (>= 388ffb2); no engine code is copied into AvaFlow.",
         },
-        "catalog_refresh_url": "https://raw.githubusercontent.com/abasasdzadh/avaflow/main/catalog/models.json",
+        "catalog_refresh_url": f"https://raw.githubusercontent.com/{os.environ.get('AVAFLOW_REPO', 'avaflow-app/avaflow')}/main/catalog/models.json",
         "upstream_repo": f"https://huggingface.co/{HF_UPSTREAM}",
         "packs": packs,
     }
