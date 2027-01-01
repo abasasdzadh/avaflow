@@ -1,0 +1,17 @@
+{
+  "@@locale": "ar",
+  "appName": "أفافلو",
+  "tagline": "تحويل الكلام إلى نص، دون اتصال بالإنترنت",
+  "navDictate": "الإملاء",
+  "navStudio": "الاستوديو",
+  "navHistory": "السجل",
+  "navModels": "النماذج",
+  "navSettings": "الإعدادات",
+  "tapToRecord": "اضغط للتسجيل",
+  "listening": "أستمع…",
+  "autoDetect": "كشف تلقائي للغة",
+  "cancel": "إلغاء",
+  "copy": "نسخ",
+  "copied": "تم النسخ",
+  "offlineBadge": "بدون اتصال — كل شيء يعمل على الجهاز"
+}

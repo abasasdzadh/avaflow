@@ -1,0 +1,17 @@
+{
+  "@@locale": "tr",
+  "appName": "AvaFlow",
+  "tagline": "Tamamen çevrimdışı konuşma tanıma",
+  "navDictate": "Dikte",
+  "navStudio": "Stüdyo",
+  "navHistory": "Geçmiş",
+  "navModels": "Modeller",
+  "navSettings": "Ayarlar",
+  "tapToRecord": "Kaydetmek için dokunun",
+  "listening": "Dinliyorum…",
+  "autoDetect": "Dili otomatik algıla",
+  "cancel": "İptal",
+  "copy": "Kopyala",
+  "copied": "Kopyalandı",
+  "offlineBadge": "Çevrimdışı — her şey cihazda çalışır"
+}

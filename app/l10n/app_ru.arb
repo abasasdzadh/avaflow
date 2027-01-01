@@ -1,0 +1,17 @@
+{
+  "@@locale": "ru",
+  "appName": "AvaFlow",
+  "tagline": "Распознавание речи полностью офлайн",
+  "navDictate": "Диктовка",
+  "navStudio": "Студия",
+  "navHistory": "История",
+  "navModels": "Модели",
+  "navSettings": "Настройки",
+  "tapToRecord": "Нажмите для записи",
+  "listening": "Слушаю…",
+  "autoDetect": "Определять язык автоматически",
+  "cancel": "Отмена",
+  "copy": "Копировать",
+  "copied": "Скопировано",
+  "offlineBadge": "Офлайн — всё работает на устройстве"
+}

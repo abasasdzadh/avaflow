@@ -1,0 +1,17 @@
+{
+  "@@locale": "de",
+  "appName": "AvaFlow",
+  "tagline": "Spracherkennung, komplett offline",
+  "navDictate": "Diktat",
+  "navStudio": "Studio",
+  "navHistory": "Verlauf",
+  "navModels": "Modelle",
+  "navSettings": "Einstellungen",
+  "tapToRecord": "Zum Aufnehmen tippen",
+  "listening": "Ich höre zu…",
+  "autoDetect": "Sprache automatisch erkennen",
+  "cancel": "Abbrechen",
+  "copy": "Kopieren",
+  "copied": "Kopiert",
+  "offlineBadge": "Offline — alles läuft auf dem Gerät"
+}

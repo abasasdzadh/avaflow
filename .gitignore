@@ -6,46 +6,49 @@
 *.pem
 *.key
 *.mobileprovision
-*.cer
-*.certSigningRequest
-*.profdata
 keystore.properties
 .env
 .env.*
 !.env.example
 
-# ── Build artifacts ───────────────────────────────────────────────────
-target/
-dist/
-build/
-out/
-.vite/
-node_modules/
-coverage/
-*.tsbuildinfo
-
-# ── ASR models — downloaded at runtime by the user, never in the repo ─
+# ── ASR models — downloaded at runtime, never in the repo ─────────────
 models/
 *.tzf
 *.tzf.gz
 *.onnx
-*.zipformer/
 
-# ── Generated mobile shells (CI runs `tauri android|ios init`) ───────
-gen/
+# ── Flutter / Dart ────────────────────────────────────────────────────
+app/.dart_tool/
+app/build/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/.packages
+app/pubspec.lock
+**/ios/Flutter/.last_build_id
+**/android/.gradle/
+**/android/local.properties
+**/android/key.properties
+**/ios/Pods/
+**/ios/Flutter/ephemeral/
+**/windows/flutter/ephemeral/
+**/linux/flutter/ephemeral/
+**/macos/Flutter/ephemeral/
+app/l10n/generated/
 
-# ── OS / editor noise ─────────────────────────────────────────────────
+# ── Rust (native FFI) ─────────────────────────────────────────────────
+native/target/
+target/
+**/*.rs.bk
+
+# ── Web ───────────────────────────────────────────────────────────────
+app/build/web/
+
+# ── Misc ──────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
 *.log
 .idea/
+*.iml
 .vscode/*
 !.vscode/extensions.json
-.hydrate
-*.swp
-
-# ── Tauri ─────────────────────────────────────────────────────────────
-src-tauri/gen/
-src-tauri/target/
-src-tauri/WixTools/
-src-tauri/Cargo.lock.bak
+coverage/

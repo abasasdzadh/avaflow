@@ -1,18 +1,18 @@
 version: 2
 updates:
-  - package-ecosystem: cargo
-    directory: /
+  - package-ecosystem: pub
+    directory: /app
     schedule:
       interval: weekly
     groups:
-      rust-minor:
+      pub-minor:
         update-types: ["minor", "patch"]
-  - package-ecosystem: npm
-    directory: /
+  - package-ecosystem: cargo
+    directory: /native
     schedule:
       interval: weekly
     groups:
-      npm-minor:
+      cargo-minor:
         update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: /

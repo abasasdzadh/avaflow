@@ -1,6 +1,0 @@
-packages:
-  - "apps/desktop-mobile"
-  - "apps/web"
-  - "packages/ui"
-allowBuilds:
-  esbuild: true

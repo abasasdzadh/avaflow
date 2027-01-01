@@ -1,0 +1,15 @@
+[package]
+name = "tinyasr-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "AvaFlow C-ABI: dkaraush/tinyasr streaming/full ASR + symphonia/rubato media decode → 16 kHz mono f32, exposed to Dart via dart:ffi"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "388ffb2eb7d3ba39d9c6b39272f2d6a47b1dc454" }
+symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "wav", "flac", "ogg", "isomp4", "mkv", "aac", "pcm", "vorbis"] }
+symphonia-opus = "0.1"
+rubato = "0.16"

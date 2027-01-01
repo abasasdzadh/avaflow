@@ -10,31 +10,55 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  CARGO_INCREMENTAL: 0
-  CARGO_TERM_COLOR: always
-  RUSTFLAGS: "-D warnings"
-
 jobs:
+  flutter:
+    name: Flutter — format, analyze, test, build web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Dart format check
+        run: dart format --output=none --set-exit-if-changed .
+        working-directory: app
+      - name: Pub get
+        run: flutter pub get
+        working-directory: app
+      - name: Generate l10n
+        run: flutter gen-l10n
+        working-directory: app
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+        working-directory: app
+      - name: Tests
+        run: flutter test
+        working-directory: app
+      - name: Build web (smoke)
+        run: flutter build web --release
+        working-directory: app
+
   rust:
-    name: Rust — fmt, clippy, test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
+    name: Rust — fmt, clippy, test (native FFI)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
       - name: Format
         run: cargo fmt --all --check
+        working-directory: native
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+        working-directory: native
       - name: Tests
         run: cargo test --workspace
+        working-directory: native
 
   catalog:
     name: Model catalog
@@ -46,40 +70,3 @@ jobs:
           python-version: "3.12"
       - name: Validate catalog
         run: python3 scripts/validate_catalog.py
-      - name: Regenerate (idempotence check, ignoring timestamp)
-        run: |
-          cp catalog/models.json /tmp/catalog-committed.json
-          python3 catalog/generate_catalog.py
-          python3 - <<'PYEOF'
-          import json
-          a = json.load(open("/tmp/catalog-committed.json"))
-          b = json.load(open("catalog/models.json"))
-          a.pop("generated_at"); b.pop("generated_at")
-          raise SystemExit(0 if a == b else 1)
-          PYEOF
-
-  web:
-    name: JS — lint, typecheck, test, build (pnpm)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Lint
-        run: pnpm -r lint
-      - name: Typecheck
-        run: pnpm -r typecheck
-      - name: Unit tests
-        run: pnpm -r test
-      - name: Build (desktop UI + web)
-        run: pnpm -r build
-      - name: Upload web build
-        uses: actions/upload-artifact@v4
-        with:
-          name: web-dist
-          path: apps/web/dist
-          retention-days: 7

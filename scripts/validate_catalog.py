@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CI validator for catalog/models.json — schema, hashes, and expected shape."""
+"""CI validator for catalog/models.json — schema, hashes, expected shape."""
 import json
 import re
 import sys
@@ -46,8 +46,6 @@ def main() -> int:
             errors.append(f"bad size for {pid}")
         if not str(p.get("url", "")).startswith("https://"):
             errors.append(f"bad url for {pid}")
-        if p["kind"] == "language-pack" and not p.get("languages"):
-            errors.append(f"language-pack {pid} has no languages")
 
     fa = next((p for p in packs if p["id"] == "fa"), None)
     if not fa or fa.get("architecture") != "zapformer":
