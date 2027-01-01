@@ -318,8 +318,11 @@ jobs:
           # Device .app lands in build/ios/iphoneos for `flutter build ios`
           cp -r app/build/ios/iphoneos/Runner.app Payload/
           zip -r "release/AvaFlow-$VERSION-ios-unsigned.zip" Payload
-          # Simulator build for quick testing
-          (cd app && flutter build ios --simulator --debug)
+          # Simulator build for quick testing — swap the device .a for the
+          # sim slice first (the xcconfig links Runner/Frameworks/libtinyasr_ffi.a)
+          cp native/target/aarch64-apple-ios-sim/release/libtinyasr_ffi.a \
+            app/ios/Runner/Frameworks/libtinyasr_ffi.a
+          (cd app && flutter build ios --simulator --debug --no-codesign)
           ditto -c -k --sequesterRsrc --keepParent \
             app/build/ios/iphonesimulator/Runner.app \
             "release/AvaFlow-$VERSION-ios-simulator.zip"
