@@ -7,7 +7,6 @@ import "../../core/app_state.dart";
 import "../../core/theme.dart";
 import "../../data/database.dart";
 import "../../l10n/generated/app_localizations.dart";
-import "../../services/post_process/post_process.dart" show SpokenPunct;
 
 class SettingsView extends StatefulWidget {
   const SettingsView({super.key});
@@ -41,6 +40,22 @@ class _SettingsViewState extends State<SettingsView> {
     final db = AvaDatabase();
     try {
       await db.addHotword(phrase);
+    } finally {
+      await db.close();
+    }
+    _loadHotwords();
+  }
+
+  Future<void> _removeHotword(String phrase) async {
+    final db = AvaDatabase();
+    try {
+      final words = await db.listHotwords();
+      for (final w in words) {
+        if (w.phrase == phrase) {
+          await db.deleteHotword(w.id);
+          break;
+        }
+      }
     } finally {
       await db.close();
     }
@@ -139,6 +154,45 @@ class _SettingsViewState extends State<SettingsView> {
               (SpeechPreset.en, l10n.presetEn),
               (SpeechPreset.auto, l10n.presetAuto),
             ], (v) => controller.update(preset: v)),
+            const SizedBox(height: 12),
+            Text(l10n.pushToTalk),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final hw in _hotwords)
+                  Chip(
+                    label: Text(hw, style: const TextStyle(fontSize: 13)),
+                    onDeleted: () => _removeHotword(hw),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _newHotword,
+                    decoration: const InputDecoration(hintText: "Custom word…"),
+                    onSubmitted: (v) {
+                      if (v.trim().isNotEmpty) {
+                        _addHotword(v.trim());
+                        _newHotword.clear();
+                      }
+                    },
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.add),
+                  onPressed: () {
+                    if (_newHotword.text.trim().isNotEmpty) {
+                      _addHotword(_newHotword.text.trim());
+                      _newHotword.clear();
+                    }
+                  },
+                ),
+              ],
+            ),
           ]),
           section(l10n.cleanup, [
             SwitchListTile(

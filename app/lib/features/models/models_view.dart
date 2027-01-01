@@ -2,6 +2,7 @@
 
 import "dart:io";
 
+import "package:file_picker/file_picker.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart" show rootBundle;
 
@@ -114,14 +115,34 @@ class _ModelsViewState extends State<ModelsView> {
   }
 
   Future<void> _importOffline(Pack pack) async {
-    // Desktop/mobile file picking lands with file_picker wiring; the catalog
-    // entry stays selectable until then.
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text("offline import: place ${pack.file} in the models dir"),
-      ),
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ["tzf", "gz", "onnx", "bin", "tpar"],
     );
+    if (result == null || result.files.single.path == null) return;
+    try {
+      final (dest, sha) = await importLocal(
+        result.files.single.path!,
+        await modelsDir(),
+        pack.sha256,
+      );
+      final name = dest.split(Platform.isWindows ? "\\" : "/").last;
+      _registry!.add(
+        InstalledPack(
+          id: pack.id,
+          file: name,
+          sha256: sha,
+          sizeBytes: pack.sizeBytes,
+          installedAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        ),
+      );
+      await _registry!.save();
+      if (!mounted) return;
+      setState(() {});
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = "$e");
+    }
   }
 
   @override
@@ -226,6 +247,12 @@ class _ModelsViewState extends State<ModelsView> {
                       },
                       icon: const Icon(Icons.download),
                       label: Text(l10n.downloadSize(formatBytes(p.sizeBytes))),
+                    ),
+                  if (!installed)
+                    OutlinedButton.icon(
+                      onPressed: () => _importOffline(p),
+                      icon: const Icon(Icons.folder_open),
+                      label: Text(l10n.importOffline),
                     ),
                   if (installed && !active)
                     FilledButton.tonal(
