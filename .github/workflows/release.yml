@@ -172,6 +172,16 @@ jobs:
           else
             echo "signing=debug" >> $GITHUB_OUTPUT
           fi
+      - name: Force plugin compileSdk 36 (AAR metadata requirement)
+        run: |
+          # Rewrite every plugin gradle file that pins an older compileSdk
+          grep -rl "compileSdk = 3[0-5]\|compileSdkVersion 3[0-5]"             ~/.pub-cache/hosted/pub.dev/*/android/build.gradle 2>/dev/null | while read -r f; do
+            sed -i "s/compileSdk = 3[0-5]/compileSdk = 36/; s/compileSdkVersion 3[0-5]/compileSdkVersion 36/" "$f"
+          done
+          grep -rl "compileSdk = flutter.compileSdkVersion" \
+            ~/.pub-cache/hosted/pub.dev/*/android/build.gradle 2>/dev/null | while read -r f; do
+            sed -i "s/compileSdk = flutter.compileSdkVersion/compileSdk = 36/" "$f"
+          done
       - name: Build APK + AAB
         run: |
           flutter pub get
