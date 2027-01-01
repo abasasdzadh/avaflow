@@ -89,6 +89,7 @@ jobs:
           workspaces: native
       - run: sudo apt-get update && sudo apt-get install -y ninja-build libgtk-3-dev
       - run: flutter config --enable-linux-desktop
+        working-directory: app
       - name: Build tinyasr-ffi
         run: |
           cd native
@@ -99,6 +100,7 @@ jobs:
         run: |
           flutter pub get
           flutter build linux --release
+        working-directory: app
 
   build-smoke-android:
     name: Smoke — Android + Rust FFI (arm64)
@@ -145,6 +147,7 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --release --target-platform android-arm64
+        working-directory: app
 
   build-smoke-ios:
     name: Smoke — iOS (no codesign)
@@ -170,3 +173,4 @@ jobs:
         run: |
           flutter pub get
           flutter build ios --simulator --debug --no-codesign
+        working-directory: app
