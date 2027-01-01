@@ -32,7 +32,7 @@ serde_json = "1"
 symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "wav", "flac", "ogg", "isomp4", "mkv", "aac", "pcm", "vorbis"] }
 symphonia-opus = "0.1"
 rubato = "0.16"
-cpal = "0.15"
+cpal = "0.18"
 
 # ── model manager ────────────────────────────────────────────────────
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "gzip", "json"] }
