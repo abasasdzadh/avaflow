@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::Mutex;
+use tauri::Manager;
 
 use model_manager::{catalog::Catalog, Registry};
 use storage::Db;

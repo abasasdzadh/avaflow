@@ -167,7 +167,7 @@ pub async fn model_download(
             downloader
                 .download(&pack.url, &models_dir, Some(&expected), |p| {
                     let _ = app.emit(
-                        format!("model-progress:{pid}"),
+                        &format!("model-progress:{pid}"),
                         serde_json::json!({
                             "packId": pid,
                             "downloadedBytes": p.downloaded_bytes,
@@ -367,7 +367,7 @@ pub async fn transcribe_file(
     let result = tokio::task::spawn_blocking(move || {
         let cfg = asr_core::EngineConfig {
             language: opts.language.clone(),
-            beam: opts.beam.max(1),
+            beam: opts.beam.unwrap_or(4),
             hotwords: opts.hotwords.clone(),
             ..Default::default()
         };

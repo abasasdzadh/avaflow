@@ -232,14 +232,18 @@ fn paste_text(app: &AppHandle, text: &str) -> Result<(), String> {
         return Err("wayland detected — clipboard-only fallback".into());
     }
 
-    use enigo::{Clipboard as _, Enigo, Keyboard as _, Settings};
-    let mut enigo = Enigo::new(&Settings::default()).map_err(|e| e.to_string())?;
+    use enigo::{Enigo, Keyboard as _, Settings};
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+
     // 1. save clipboard (restore afterwards — the user's data is sacred)
-    let saved = enigo.text().ok();
+    let saved = app.clipboard().read_text().ok();
     // 2. clipboard ← dictated text
-    enigo.set_text(text).map_err(|e| e.to_string())?;
-    std::thread::sleep(Duration::from_millis(80));
-    // 3. paste into the focused app
+    app.clipboard()
+        .write_text(text)
+        .map_err(|e| e.to_string())?;
+    std::thread::sleep(Duration::from_millis(120));
+    // 3. paste into the focused app (enigo drives the key combo)
+    let mut enigo = Enigo::new(&Settings::default()).map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
     let paste = (enigo::Key::Meta, enigo::Key::Unicode('v'));
     #[cfg(not(target_os = "macos"))]
@@ -254,9 +258,9 @@ fn paste_text(app: &AppHandle, text: &str) -> Result<(), String> {
         .key(paste.0, enigo::Direction::Release)
         .map_err(|e| e.to_string())?;
     // 4. restore the user's previous clipboard content
-    std::thread::sleep(Duration::from_millis(200));
+    std::thread::sleep(Duration::from_millis(250));
     if let Some(saved) = saved {
-        let _ = enigo.set_text(&saved);
+        let _ = app.clipboard().write_text(&saved);
     }
     Ok(())
 }

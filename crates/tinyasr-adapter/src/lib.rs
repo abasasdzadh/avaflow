@@ -56,11 +56,11 @@ impl TinyAsrEngine {
 
     /// Attach tinylid for the Auto-Detect preset. `lid` bytes = decompressed
     /// `tinylid.bin` payload.
-    pub fn with_lid(mut self, lid_bytes: &[u8]) -> Result<Self, EngineError> {
+    pub fn with_lid(&mut self, lid_bytes: &[u8]) -> Result<(), EngineError> {
         let lid = tinyasr::lid::Model::from_bytes(lid_bytes)
             .map_err(|e| EngineError::Engine(format!("tinylid load: {e}")))?;
         self.lid = Some(Arc::new(lid));
-        Ok(self)
+        Ok(())
     }
 
     /// Attach the optional paragrapher (tinypar) for automatic paragraphs.

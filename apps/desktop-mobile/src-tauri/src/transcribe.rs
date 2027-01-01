@@ -88,9 +88,7 @@ pub fn ensure_engine(
     ) {
         if let Ok(lid_raw) = std::fs::read(&lid_path) {
             if let Ok(lid_bytes) = decompress_maybe(lid_raw, &lid_pack.file) {
-                if let Ok(e) = engine.with_lid(&lid_bytes) {
-                    engine = e;
-                }
+                let _ = engine.with_lid(&lid_bytes);
             }
         }
     }
