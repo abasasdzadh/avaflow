@@ -11,58 +11,116 @@ permissions:
 jobs:
   # ── Desktop: Windows / macOS / Linux ──────────────────────────────────
   desktop:
-    name: Desktop — ${{ matrix.os }}
+    name: Desktop — ${{ matrix.os }} (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            bundles: deb,rpm,appimage
+            arch: x64
           - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            bundles: msi,nsis
+            arch: x64
           - os: macos-latest
-            target: aarch64-apple-darwin
-            bundles: dmg
+            arch: aarch64
           - os: macos-latest
-            target: x86_64-apple-darwin
-            bundles: dmg
+            arch: x64
     steps:
       - uses: actions/checkout@v4
-      - name: Install Linux deps (webkit2gtk etc.)
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - name: Install Linux deps
         if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf libxdo-dev libssl-dev libasound2-dev libudev-dev libgtk-3-dev libayatana-appindicator3-dev
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Build desktop bundle
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # macOS ad-hoc signing (no paid account required)
-          MACOS_SIGNING_IDENTITY: "-"
-        with:
-          projectPath: apps/desktop-mobile
-          tauriScript: pnpm tauri
-          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+          sudo apt-get install -y ninja-build libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Enable desktop platforms
+        run: flutter config --enable-linux-desktop --enable-windows-desktop --enable-macos-desktop
+      - name: Pub get
+        run: flutter pub get
+        working-directory: app
+      - name: Build native tinyasr-ffi (${{ matrix.arch }})
+        shell: bash
+        run: |
+          cd native
+          case "${{ matrix.os }}" in
+            ubuntu-*)  RUST_TARGET="x86_64-unknown-linux-gnu" ;;
+            windows-*) RUST_TARGET="x86_64-pc-windows-msvc" ;;
+            macos-*)
+              if [ "${{ matrix.arch }}" = "aarch64" ]; then
+                RUST_TARGET="aarch64-apple-darwin"
+              else
+                RUST_TARGET="x86_64-apple-darwin"
+              fi ;;
+          esac
+          rustup target add "$RUST_TARGET"
+          cargo build --release --target "$RUST_TARGET" -p tinyasr-ffi
+          echo "NATIVE_LIB_DIR=$(pwd)/target/$RUST_TARGET/release" >> $GITHUB_ENV
+          case "$RUST_TARGET" in
+            *windows*) echo "NATIVE_LIB_NAME=tinyasr_ffi.dll" >> $GITHUB_ENV ;;
+            *darwin*)  echo "NATIVE_LIB_NAME=libtinyasr_ffi.dylib" >> $GITHUB_ENV ;;
+            *)         echo "NATIVE_LIB_NAME=libtinyasr_ffi.so" >> $GITHUB_ENV ;;
+          esac
+      - name: Stage native lib
+        shell: bash
+        run: |
+          mkdir -p app/bundle/native
+          cp "$NATIVE_LIB_DIR/$NATIVE_LIB_NAME" app/bundle/native/
+      - name: Flutter build (windows)
+        if: matrix.os == 'windows-latest'
+        run: flutter build windows --release
+        working-directory: app
+      - name: Flutter build (linux)
+        if: matrix.os == 'ubuntu-22.04'
+        run: flutter build linux --release
+        working-directory: app
+      - name: Flutter build (macOS)
+        if: matrix.os == 'macos-latest'
+        run: flutter build macos --release
+        working-directory: app
+      - name: Bundle native lib into app output
+        shell: bash
+        run: |
+          OS="${{ matrix.os }}"
+          case "$OS" in
+            windows-*)
+              DEST="app/build/windows/x64/runner/Release"
+              cp app/bundle/native/$NATIVE_LIB_NAME "$DEST/" ;;
+            ubuntu-*)
+              DEST="app/build/linux/x64/release/bundle"
+              cp app/bundle/native/$NATIVE_LIB_NAME "$DEST/lib/" ;;
+            macos-*)
+              DEST="app/build/macos/Build/Products/Release/avaflow.app/Contents/Frameworks"
+              mkdir -p "$DEST"
+              cp app/bundle/native/$NATIVE_LIB_NAME "$DEST/" ;;
+          esac
+      - name: Stage artifacts
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p release
+          case "${{ matrix.os }}" in
+            windows-*)
+              cd app/build/windows/x64/runner/Release
+              7z a -tzip "..\\..\\..\\..\\..\\release\\AvaFlow-${VERSION}-windows-${{ matrix.arch }}.zip" * ;;
+            ubuntu-*)
+              cd app/build/linux/x64/release/bundle
+              tar czf "${{ github.workspace }}/release/AvaFlow-${VERSION}-linux-${{ matrix.arch }}.tar.gz" * ;;
+            macos-*)
+              cd app/build/macos/Build/Products/Release
+              ditto -c -k --sequesterRsrc --keepParent avaflow.app "avaflow.app.zip"
+              cp avaflow.app.zip "${{ github.workspace }}/release/AvaFlow-${VERSION}-macos-${{ matrix.arch }}.zip" ;;
+          esac
       - uses: actions/upload-artifact@v4
         with:
-          name: desktop-${{ matrix.target }}
-          path: |
-            apps/desktop-mobile/src-tauri/target/${{ matrix.target }}/release/bundle/**/*
+          name: desktop-${{ matrix.os }}-${{ matrix.arch }}
+          path: release/*
           retention-days: 7
 
   # ── Android ───────────────────────────────────────────────────────────
@@ -75,21 +133,20 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Install Rust Android targets & NDK
+          workspaces: native
+      - name: Android NDK env (clang wrappers for cc-rs + linker)
         run: |
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
           echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
-          # cc-rs (ring/rustls) needs the per-ABI clang wrappers on PATH
           NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           echo "PATH=$NDK_BIN:$PATH" >> $GITHUB_ENV
           echo "CC_aarch64_linux_android=$NDK_BIN/aarch64-linux-android24-clang" >> $GITHUB_ENV
@@ -98,12 +155,6 @@ jobs:
           echo "AR_x86_64_linux_android=$NDK_BIN/llvm-ar" >> $GITHUB_ENV
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK_BIN/aarch64-linux-android24-clang" >> $GITHUB_ENV
           echo "CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=$NDK_BIN/x86_64-linux-android24-clang" >> $GITHUB_ENV
-      - name: Init Android project
-        run: pnpm --filter @avaflow/desktop tauri android init
-      - name: Verbose aarch64 lib build (surface gradle-hidden errors)
-        run: |
-          cargo build --manifest-path apps/desktop-mobile/src-tauri/Cargo.toml \
-            --target aarch64-linux-android --lib --release
       - name: Decode signing keystore (or fall back to debug)
         id: keystore
         env:
@@ -112,70 +163,73 @@ jobs:
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/avaflow-release.jks
             echo "signing=release" >> $GITHUB_OUTPUT
-            cat > apps/desktop-mobile/src-tauri/gen/android/keystore.properties <<EOF
+            cat > android/key.properties <<EOF
           storeFile=/tmp/avaflow-release.jks
           storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
           keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
           EOF
-            echo "keystore.properties written"
           else
             echo "signing=debug" >> $GITHUB_OUTPUT
           fi
-      - name: Build Android (release-signed or debug fallback)
-        env:
-          TAURI_ANDROID_KEYSTORE_FILE: /tmp/avaflow-release.jks
-          TAURI_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          TAURI_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          TAURI_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Build APK + AAB
         run: |
+          flutter pub get
           if [ -f /tmp/avaflow-release.jks ]; then
-            pnpm --filter @avaflow/desktop tauri android build --apk --aab \
-              --target aarch64 --target x86_64
+            flutter build apk --release --target-platform android-arm64,android-x64
+            flutter build appbundle --release --target-platform android-arm64,android-x64
           else
-            pnpm --filter @avaflow/desktop tauri android build --apk --debug \
-              --target aarch64 --target x86_64
+            flutter build apk --release --target-platform android-arm64,android-x64 --debug
+            flutter build appbundle --debug
           fi
+        working-directory: app
       - uses: actions/upload-artifact@v4
         with:
           name: android
           path: |
-            apps/desktop-mobile/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-            apps/desktop-mobile/src-tauri/gen/android/app/build/outputs/bundle/**/*.aab
+            app/build/app/outputs/flutter-apk/*.apk
+            app/build/app/outputs/bundle/release/*.aab
           retention-days: 7
 
-  # ── iOS (unsigned, for sideloading) ───────────────────────────────────
+  # ── iOS (unsigned .ipa + Simulator) ───────────────────────────────────
   ios:
     name: iOS (unsigned .ipa + Simulator)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
       - uses: Swatinem/rust-cache@v2
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Init + build iOS (unsigned, ad-hoc)
+          workspaces: native
+      - name: Build Rust iOS libs
         run: |
-          pnpm --filter @avaflow/desktop tauri ios init || true
-          pnpm --filter @avaflow/desktop tauri ios build --target aarch64-apple-ios || true
-          # Simulator archive as a testable artifact
-          pnpm --filter @avaflow/desktop tauri ios build --target aarch64-apple-ios-sim || true
+          cd native
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          cargo build --release --target aarch64-apple-ios -p tinyasr-ffi
+          cargo build --release --target aarch64-apple-ios-sim -p tinyasr-ffi
+      - name: Build iOS (no codesign)
+        run: |
+          flutter pub get
+          flutter build ipa --release --no-codesign
+        working-directory: app
+      - name: Package unsigned archive
+        run: |
+          mkdir -p Payload release
+          cp -r app/build/ios/iphoneos/Runner.app Payload/
+          zip -r "release/AvaFlow-${GITHUB_REF_NAME#v}-ios-unsigned.zip" Payload
       - uses: actions/upload-artifact@v4
         with:
           name: ios-unsigned
-          path: |
-            apps/desktop-mobile/src-tauri/gen/apple/build/**/*.ipa
-            apps/desktop-mobile/src-tauri/gen/apple/build/**/*.app
-          if-no-files-found: warn
+          path: release/*
           retention-days: 7
 
-  # ── Publish GitHub Release + updater manifest ─────────────────────────
+  # ── Publish GitHub Release ────────────────────────────────────────────
   publish:
     name: Publish release
     needs: [desktop, android, ios]
@@ -186,48 +240,47 @@ jobs:
         with:
           merge-multiple: true
           path: artifacts
-      - name: Collect artifacts + checksums
+      - name: Collect + checksums
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
           mkdir -p release
-          find artifacts -type f \( -name "*.msi" -o -name "*.exe" -o -name "*.dmg" -o -name "*.app.tar.gz" -o -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" -o -name "*.apk" -o -name "*.aab" -o -name "*.ipa" \) -exec cp {} release/ \;
-          # updater artifacts (.sig files + latest.json source)
-          find artifacts -name "*.sig" -exec cp {} release/ \; || true
+          find artifacts -type f \( -name "*.zip" -o -name "*.tar.gz" -o -name "*.apk" -o -name "*.aab" \) \
+            -exec cp {} release/ \;
           cd release
           sha256sum * > SHA256SUMS.txt
           ls -la
-      - name: Generate updater latest.json
+      - name: Generate latest.json (updater manifest)
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           python3 - "$VERSION" <<'EOF'
-          import json, sys, pathlib, re
+          import json, sys, pathlib, datetime
           version = sys.argv[1]
           release = pathlib.Path("release")
-          # Tauri updater platform signatures: (artifact suffix, latest.json key, bundle targets)
-          entries = {}
-          def guess(platform, patterns):
-              for f in sorted(release.iterdir()):
-                  for pat in patterns:
-                      if pat in f.name and f.name.endswith((".msi", ".exe", ".dmg", ".app.tar.gz", ".AppImage")):
-                          sig = f.with_name(f.name + ".sig")
-                          if sig.exists():
-                              entries[platform] = {
-                                  "signature": sig.read_text().strip(),
-                                  "url": f"https://github.com/abasasdzadh/avaflow/releases/download/v{version}/{f.name}",
-                              }
-                              return True
-              return False
-
-          guess("windows-x86_64", ["x64-setup.exe", ".msi"])
-          guess("darwin-aarch64", ["aarch64.app.tar.gz", "aarch64.dmg"])
-          guess("darwin-x86_64", ["x64.app.tar.gz", "x64.dmg"])
-          guess("linux-x86_64", [".AppImage"])
-
+          platforms = {}
+          for f in sorted(release.iterdir()):
+              if "windows" in f.name and f.name.endswith(".zip"):
+                  platforms["windows-x86_64"] = f.name
+              elif "linux" in f.name and f.name.endswith(".tar.gz"):
+                  platforms["linux-x86_64"] = f.name
+              elif "macos" in f.name and "aarch64" in f.name:
+                  platforms["darwin-aarch64"] = f.name
+              elif "macos" in f.name and "x64" in f.name:
+                  platforms["darwin-x86_64"] = f.name
+          sums = {}
+          for line in (release / "SHA256SUMS.txt").read_text().splitlines():
+              parts = line.split(maxsplit=2)
+              if len(parts) == 2:
+                  sums[parts[1].strip("*")] = parts[0]
           latest = {
               "version": version,
               "notes": f"AvaFlow {version}",
-              "pub_date": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-              "platforms": entries,
+              "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "platforms": {
+                  name: {
+                      "url": f"https://github.com/abasasdzadh/avaflow/releases/download/v{version}/{fname}",
+                      "sha256": sums.get(fname, ""),
+                  }
+                  for name, fname in platforms.items()
+              },
           }
           (release / "latest.json").write_text(json.dumps(latest, indent=2))
           print(json.dumps(latest, indent=2))
@@ -235,26 +288,22 @@ jobs:
       - name: Upload release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            release/*
+          files: release/*
           generate_release_notes: true
           body: |
             ## AvaFlow ${{ github.ref_name }}
 
             **Offline-first dictation. No cloud. No accounts.**
 
-            ### Downloads
             | Platform | File |
             |---|---|
-            | Windows | `.msi` / `-setup.exe` (unsigned — SmartScreen: *More info → Run anyway*) |
-            | macOS (Apple Silicon) | `aarch64.dmg` (ad-hoc — *System Settings → Privacy & Security → Open Anyway*) |
-            | macOS (Intel) | `x64.dmg` |
-            | Linux | `.AppImage` / `.deb` / `.rpm` |
-            | Android | `.apk` (release-signed) + `.aab` |
-            | iOS | unsigned `.ipa` (AltStore / SideStore / Sideloadly) + Simulator `.app` |
+            | Windows | `.zip` (portable — SmartScreen: *More info → Run anyway*) |
+            | macOS | `.zip` (ad-hoc — *System Settings → Privacy & Security → Open Anyway*) |
+            | Linux | `.tar.gz` |
+            | Android | release-signed `.apk` + `.aab` |
+            | iOS | unsigned archive (AltStore / SideStore / Sideloadly) |
 
-            SHA-256 sums in `SHA256SUMS.txt`. Web app: **https://abasasdzadh.github.io/avaflow/**
+            SHA-256 sums in `SHA256SUMS.txt` · Web app: **https://abasasdzadh.github.io/avaflow/**
 
-            ### Notes
-            - Model packs download on demand inside the app (Apache-2.0).
-            - Desktop auto-update reads `latest.json` (minisign-verified).
+            Model packs download on demand inside the app (Apache-2.0). The Dart
+            updater verifies every file against SHA256SUMS.txt before applying.
