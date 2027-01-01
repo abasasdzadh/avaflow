@@ -145,7 +145,7 @@ pub fn start(
 
         // paste into the focused app (if a paste target was requested)
         if paste_target.as_deref() == Some("clipboard-paste") {
-            if let Err(e) = paste_text(&text) {
+            if let Err(e) = paste_text(&app2, &text) {
                 log::warn!("paste failed: {e}; text left on clipboard");
                 let _ = app2.emit(
                     "dictate-event",
@@ -221,7 +221,7 @@ fn emit_stream_event(app: &AppHandle, ev: &StreamEvent, level: f32) {
 
 // ── clipboard save → paste → restore ──────────────────────────────────
 
-fn paste_text(text: &str) -> Result<(), String> {
+fn paste_text(app: &AppHandle, text: &str) -> Result<(), String> {
     // enigo abstracts Ctrl/Cmd+V across Windows/macOS/Linux(X11);
     // on Wayland (XDG_SESSION_TYPE=wayland) typing-based paste is unreliable,
     // so we only set the clipboard and let the UI announce the fallback.

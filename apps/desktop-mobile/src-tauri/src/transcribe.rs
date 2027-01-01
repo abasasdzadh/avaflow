@@ -7,7 +7,7 @@ use audio_io::Pcm16k;
 use post_process::{cleanup_transcript, NormalizeOptions, SpokenPunctuation};
 use storage::PrivacyMode;
 
-use crate::state::AppState;
+use crate::state::{AppState, EngineHandle};
 
 /// Gzip helper: model files arrive as `.tzf.gz` etc.; tinyasr wants the raw payload.
 pub fn gunzip_bytes(raw: &[u8]) -> Result<Vec<u8>, String> {

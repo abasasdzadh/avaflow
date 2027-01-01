@@ -10,11 +10,12 @@ mod state;
 mod transcribe;
 
 use state::AppState;
+use tauri::Manager;
 #[cfg(desktop)]
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    Emitter, Manager, WebviewWindowBuilder, WindowEvent,
+    Emitter, WebviewWindowBuilder, WindowEvent,
 };
 
 pub fn run() {
