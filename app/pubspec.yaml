@@ -18,7 +18,7 @@ dependencies:
   # settings & files
   shared_preferences: ^2.3.0
   path_provider: ^2.1.0
-  file_picker: ^9.0.0
+  file_picker: ^13.6.3
 
   # model manager + integrity
   crypto: ^3.0.6
@@ -31,7 +31,7 @@ dependencies:
   record: 5.1.2
 
   # update checker (GitHub Releases latest.json + SHA-256 verification)
-  package_info_plus: ^8.0.0
+  package_info_plus: ^10.2.2
 
 dependency_overrides:
   # Locked record family: record_linux 0.7.2 implements platform interface
