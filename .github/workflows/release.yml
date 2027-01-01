@@ -319,7 +319,7 @@ jobs:
           cp -r app/build/ios/iphoneos/Runner.app Payload/
           zip -r "release/AvaFlow-$VERSION-ios-unsigned.zip" Payload
           # Simulator build for quick testing
-          flutter build ios --simulator --debug
+          (cd app && flutter build ios --simulator --debug)
           ditto -c -k --sequesterRsrc --keepParent \
             app/build/ios/iphonesimulator/Runner.app \
             "release/AvaFlow-$VERSION-ios-simulator.zip"
