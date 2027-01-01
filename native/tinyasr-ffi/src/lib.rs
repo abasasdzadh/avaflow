@@ -19,6 +19,7 @@ use std::ffi::c_char;
 use std::sync::Mutex;
 
 use serde::Serialize;
+use symphonia::core::audio::{Audio, GenericAudioBufferRef};
 
 // ── error reporting ───────────────────────────────────────────────────
 
@@ -75,7 +76,12 @@ struct WordDto {
 fn words_json(words: &[tinyasr::Word]) -> String {
     let dto: Vec<WordDto> = words
         .iter()
-        .map(|w| WordDto { text: w.text.clone(), start: w.start, end: w.end, join: w.join })
+        .map(|w| WordDto {
+            text: w.text.clone(),
+            start: w.start,
+            end: w.end,
+            join: w.join,
+        })
         .collect();
     serde_json::to_string(&dto).unwrap_or_else(|_| "[]".into())
 }
@@ -95,10 +101,16 @@ pub extern "C" fn avaflow_engine_new(
     let vad = unsafe { std::slice::from_raw_parts(vad, vad_len) };
     match tinyasr::Models::load(tinyasr::Files { asr, vad }) {
         Ok(mut models) => {
-            let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
+            let threads = std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(2);
             models.set_threads(threads.max(1));
             let languages = models.langs().into_iter().map(str::to_owned).collect();
-            Box::into_raw(Box::new(Engine { models, languages, lid: None }))
+            Box::into_raw(Box::new(Engine {
+                models,
+                languages,
+                lid: None,
+            }))
         }
         Err(e) => {
             set_err(format!("tinyasr load: {e}"));
@@ -107,17 +119,26 @@ pub extern "C" fn avaflow_engine_new(
     }
 }
 
-/// Safety: `engine` must be a pointer returned by `avaflow_engine_new`
-/// that has not been freed.
-macro_rules! with_engine {
-    ($engine:expr, $body:expr) => {{
-        if $engine.is_null() {
-            set_err("null engine handle");
-            return -100;
-        }
-        let engine = unsafe { &*$engine };
-        $body
-    }};
+/// Borrow the engine or set the last error. Returns `None` on null.
+/// Safety: `p` must come from `avaflow_engine_new` and not be freed.
+fn engine_ref(p: *const Engine) -> Option<&'static Engine> {
+    if p.is_null() {
+        set_err("null engine handle");
+        None
+    } else {
+        Some(unsafe { &*p })
+    }
+}
+
+/// Mutable variant (set_para / set_lid mutate the engine).
+/// Safety: `p` must come from `avaflow_engine_new`, be unique, not freed.
+fn engine_mut(p: *mut Engine) -> Option<&'static mut Engine> {
+    if p.is_null() {
+        set_err("null engine handle");
+        None
+    } else {
+        Some(unsafe { &mut *p })
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -129,62 +150,73 @@ pub extern "C" fn avaflow_engine_free(engine: *mut Engine) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn avaflow_engine_lang_count(engine: *const Engine) -> i32 {
-    with_engine!(engine, engine.languages.len() as i32)
+    match engine_ref(engine) {
+        Some(e) => e.languages.len() as i32,
+        None => -100,
+    }
 }
 
 /// Copy language code at `index` into `buf`.
 #[unsafe(no_mangle)]
-pub extern "C" fn avaflow_engine_lang(engine: *const Engine, index: u32, buf: *mut c_char, cap: usize) -> i32 {
-    with_engine!(engine, {
-        match engine.languages.get(index as usize) {
-            Some(code) => write_str(code, buf, cap),
-            None => {
-                set_err("language index out of range");
-                -1
-            }
+pub extern "C" fn avaflow_engine_lang(
+    engine: *const Engine,
+    index: u32,
+    buf: *mut c_char,
+    cap: usize,
+) -> i32 {
+    let Some(e) = engine_ref(engine) else {
+        return -100;
+    };
+    match e.languages.get(index as usize) {
+        Some(code) => write_str(code, buf, cap),
+        None => {
+            set_err("language index out of range");
+            -1
         }
-    })
+    }
 }
 
 /// Attach the paragrapher (decompressed `tinypar` payload).
 #[unsafe(no_mangle)]
 pub extern "C" fn avaflow_engine_set_para(engine: *mut Engine, para: *const u8, len: usize) -> i32 {
-    with_engine!(engine, {
-        if para.is_null() || len == 0 {
-            set_err("null para bytes");
-            return -1;
+    let Some(e) = engine_mut(engine) else {
+        return -100;
+    };
+    if para.is_null() || len == 0 {
+        set_err("null para bytes");
+        return -1;
+    }
+    let para = unsafe { std::slice::from_raw_parts(para, len) };
+    match e.models.set_para(Some(para)) {
+        Ok(()) => 0,
+        Err(err) => {
+            set_err(format!("set_para: {err}"));
+            -1
         }
-        let para = unsafe { std::slice::from_raw_parts(para, len) };
-        match engine.models.set_para(Some(para)) {
-            Ok(()) => 0,
-            Err(e) => {
-                set_err(format!("set_para: {e}"));
-                -1
-            }
-        }
-    })
+    }
 }
 
 /// Attach tinylid (decompressed payload) for auto-detect.
 #[unsafe(no_mangle)]
 pub extern "C" fn avaflow_engine_set_lid(engine: *mut Engine, lid: *const u8, len: usize) -> i32 {
-    with_engine!(engine, {
-        if lid.is_null() || len == 0 {
-            set_err("null lid bytes");
-            return -1;
+    let Some(e) = engine_mut(engine) else {
+        return -100;
+    };
+    if lid.is_null() || len == 0 {
+        set_err("null lid bytes");
+        return -1;
+    }
+    let lid = unsafe { std::slice::from_raw_parts(lid, len) };
+    match tinyasr::lid::Model::from_bytes(lid) {
+        Ok(model) => {
+            e.lid = Some(std::sync::Arc::new(model));
+            0
         }
-        let lid = unsafe { std::slice::from_raw_parts(lid, len) };
-        match tinyasr::lid::Model::from_bytes(lid) {
-            Ok(model) => {
-                engine.lid = Some(std::sync::Arc::new(model));
-                0
-            }
-            Err(e) => {
-                set_err(format!("tinylid load: {e}"));
-                -1
-            }
+        Err(err) => {
+            set_err(format!("tinylid load: {err}"));
+            -1
         }
-    })
+    }
 }
 
 // ── streaming session ─────────────────────────────────────────────────
@@ -218,44 +250,66 @@ pub extern "C" fn avaflow_session_new(
         return std::ptr::null_mut();
     }
     let e = unsafe { &*engine };
-    let lang = if lang.is_null() { "" } else { unsafe { std::ffi::CStr::from_ptr(lang) }.to_string_lossy().trim() };
+    let lang = if lang.is_null() {
+        String::new()
+    } else {
+        unsafe { std::ffi::CStr::from_ptr(lang) }
+            .to_string_lossy()
+            .trim()
+            .to_owned()
+    };
     let hotwords: Vec<String> = if hotwords_json.is_null() {
         Vec::new()
     } else {
-        serde_json::from_str(unsafe { std::ffi::CStr::from_ptr(hotwords_json) }.to_string_lossy().trim())
-            .unwrap_or_default()
+        serde_json::from_str(
+            unsafe { std::ffi::CStr::from_ptr(hotwords_json) }
+                .to_string_lossy()
+                .trim(),
+        )
+        .unwrap_or_default()
     };
     let beam = beam.max(1) as usize;
 
     // Leak the engine into 'static for the session borrow. The Dart side
     // keeps the engine handle alive for the session's lifetime and frees
     // the engine only after the session.
-    let models: &'static tinyasr::Models =
-        unsafe { &*(&e.models as *const tinyasr::Models) };
+    let models: &'static tinyasr::Models = unsafe { &*(&e.models as *const tinyasr::Models) };
 
     let open = |lang: &str| -> Result<tinyasr::Session<'static>, String> {
-        let session = tinyasr::Session::new(models, lang, tinyasr::Options { beam, ..Default::default() })
-            .map_err(|err| format!("session: {err}"))?;
+        let session = tinyasr::Session::new(
+            models,
+            lang,
+            tinyasr::Options {
+                beam,
+                ..Default::default()
+            },
+        )
+        .map_err(|err| format!("session: {err}"))?;
         // SAFETY: `models` points into the leaked engine allocation which the
         // Dart owner keeps alive; the session is transmuted to 'static.
-        Ok(unsafe { std::mem::transmute::<tinyasr::Session<'_>, tinyasr::Session<'static>>(session) })
+        Ok(unsafe {
+            std::mem::transmute::<tinyasr::Session<'_>, tinyasr::Session<'static>>(session)
+        })
     };
 
     let apply_hotwords = |session: &mut tinyasr::Session<'static>| {
         if !hotwords.is_empty() {
-            session.set_context_phrases(&hotwords.iter().map(String::as_str).collect::<Vec<_>>(), 0.0);
+            session.set_context_phrases(
+                &hotwords.iter().map(String::as_str).collect::<Vec<_>>(),
+                0.0,
+            );
         }
     };
 
     if !lang.is_empty() {
-        if !e.languages.iter().any(|l| l.eq_ignore_ascii_case(lang)) {
+        if !e.languages.iter().any(|l| l.eq_ignore_ascii_case(&lang)) {
             set_err(format!(
                 "pack does not have language {lang} (has: {})",
                 e.languages.join(", ")
             ));
             return std::ptr::null_mut();
         }
-        match open(lang) {
+        match open(&lang) {
             Ok(mut s) => {
                 apply_hotwords(&mut s);
                 Box::into_raw(Box::new(Session {
@@ -329,18 +383,32 @@ impl Session {
                     let dto: Vec<WordDto> = self
                         .finalized
                         .iter()
-                        .map(|w| WordDto { text: w.text.clone(), start: w.start, end: w.end, join: w.join })
+                        .map(|w| WordDto {
+                            text: w.text.clone(),
+                            start: w.start,
+                            end: w.end,
+                            join: w.join,
+                        })
                         .collect();
-                    self.events.push(serde_json::to_string(&Ev::Finalized { words: dto }).unwrap_or_default());
+                    self.events.push(
+                        serde_json::to_string(&Ev::Finalized { words: dto }).unwrap_or_default(),
+                    );
                 }
                 tinyasr::Event::Replace(ws) => {
                     self.finalized = ws.clone();
                     let dto: Vec<WordDto> = self
                         .finalized
                         .iter()
-                        .map(|w| WordDto { text: w.text.clone(), start: w.start, end: w.end, join: w.join })
+                        .map(|w| WordDto {
+                            text: w.text.clone(),
+                            start: w.start,
+                            end: w.end,
+                            join: w.join,
+                        })
                         .collect();
-                    self.events.push(serde_json::to_string(&Ev::Finalized { words: dto }).unwrap_or_default());
+                    self.events.push(
+                        serde_json::to_string(&Ev::Finalized { words: dto }).unwrap_or_default(),
+                    );
                 }
                 tinyasr::Event::Partial { open, tail } => {
                     let mut text = String::new();
@@ -356,7 +424,8 @@ impl Session {
                     }
                 }
                 tinyasr::Event::Eou { .. } => {
-                    self.events.push(serde_json::to_string(&Ev::EndOfTurn).unwrap_or_default());
+                    self.events
+                        .push(serde_json::to_string(&Ev::EndOfTurn).unwrap_or_default());
                 }
             }
         }
@@ -390,16 +459,24 @@ pub extern "C" fn avaflow_session_push(session: *mut Session, pcm: *const f32, l
         let opened = tinyasr::Session::new(
             models,
             &detected.0,
-            tinyasr::Options { beam: s.beam, ..Default::default() },
+            tinyasr::Options {
+                beam: s.beam,
+                ..Default::default()
+            },
         )
         .map_err(|err| format!("session: {err}"))
         .and_then(|mut session| {
             if !s.hotwords.is_empty() {
-                session.set_context_phrases(&s.hotwords.iter().map(String::as_str).collect::<Vec<_>>(), 0.0);
+                session.set_context_phrases(
+                    &s.hotwords.iter().map(String::as_str).collect::<Vec<_>>(),
+                    0.0,
+                );
             }
             // SAFETY: models pointer lives as long as the engine handle the
             // Dart side keeps alive for the whole session.
-            Ok(unsafe { std::mem::transmute::<tinyasr::Session<'_>, tinyasr::Session<'static>>(session) })
+            Ok(unsafe {
+                std::mem::transmute::<tinyasr::Session<'_>, tinyasr::Session<'static>>(session)
+            })
         });
         match opened {
             Ok(session) => {
@@ -411,7 +488,8 @@ pub extern "C" fn avaflow_session_push(session: *mut Session, pcm: *const f32, l
                 s.inner = session;
                 s.detect = None;
                 // the buffered audio already includes the current chunk
-                s.map_events(&s.inner.push(&buffered));
+                let events = s.inner.push(&buffered);
+                s.map_events(&events);
                 return 0;
             }
             Err(err) => {
@@ -421,7 +499,8 @@ pub extern "C" fn avaflow_session_push(session: *mut Session, pcm: *const f32, l
         }
     }
 
-    s.map_events(&s.inner.push(pcm));
+    let events = s.inner.push(pcm);
+    s.map_events(&events);
     0
 }
 
@@ -434,7 +513,8 @@ pub extern "C" fn avaflow_session_finish(session: *mut Session) -> i32 {
     }
     let s = unsafe { &mut *session };
     if s.detect.is_none() {
-        s.map_events(&s.inner.finish());
+        let events = s.inner.finish();
+        s.map_events(&events);
     }
     s.events.push(r#"{"type":"endOfTurn"}"#.to_owned());
     0
@@ -442,7 +522,11 @@ pub extern "C" fn avaflow_session_finish(session: *mut Session) -> i32 {
 
 /// Pop the next queued event as JSON into `buf`; 0 = none left.
 #[unsafe(no_mangle)]
-pub extern "C" fn avaflow_session_event(session: *mut Session, buf: *mut c_char, cap: usize) -> i32 {
+pub extern "C" fn avaflow_session_event(
+    session: *mut Session,
+    buf: *mut c_char,
+    cap: usize,
+) -> i32 {
     if session.is_null() {
         set_err("null session handle");
         return -100;
@@ -457,7 +541,11 @@ pub extern "C" fn avaflow_session_event(session: *mut Session, buf: *mut c_char,
 
 /// All finalized words as a JSON array.
 #[unsafe(no_mangle)]
-pub extern "C" fn avaflow_session_finalized(session: *mut Session, buf: *mut c_char, cap: usize) -> i32 {
+pub extern "C" fn avaflow_session_finalized(
+    session: *mut Session,
+    buf: *mut c_char,
+    cap: usize,
+) -> i32 {
     if session.is_null() {
         set_err("null session handle");
         return -100;
@@ -475,7 +563,10 @@ pub extern "C" fn avaflow_session_lang(session: *mut Session, buf: *mut c_char, 
         return -100;
     }
     let s = unsafe { &*session };
-    let lang = s.lang_hint.clone().unwrap_or_else(|| s.inner.lang().to_owned());
+    let lang = s
+        .lang_hint
+        .clone()
+        .unwrap_or_else(|| s.inner.lang().to_owned());
     write_str(&lang, buf, cap)
 }
 
@@ -499,7 +590,12 @@ pub struct FileJob {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn avaflow_file_new(engine: *mut Engine, lang: *const c_char, beam: u32, duration_hint: f32) -> *mut FileJob {
+pub extern "C" fn avaflow_file_new(
+    engine: *mut Engine,
+    lang: *const c_char,
+    beam: u32,
+    duration_hint: f32,
+) -> *mut FileJob {
     if engine.is_null() {
         set_err("null engine handle");
         return std::ptr::null_mut();
@@ -508,12 +604,19 @@ pub extern "C" fn avaflow_file_new(engine: *mut Engine, lang: *const c_char, bea
     let lang = if lang.is_null() || unsafe { *lang } == 0 {
         e.languages.first().cloned().unwrap_or_else(|| "en".into())
     } else {
-        unsafe { std::ffi::CStr::from_ptr(lang) }.to_string_lossy().trim().to_owned()
+        unsafe { std::ffi::CStr::from_ptr(lang) }
+            .to_string_lossy()
+            .trim()
+            .to_owned()
     };
     let models: &'static tinyasr::Models = unsafe { &*(&e.models as *const tinyasr::Models) };
     match tinyasr::Transcription::new(models, &lang, beam.max(1) as usize) {
         Ok(tr) => Some(Box::new(FileJob {
-            inner: unsafe { std::mem::transmute::<tinyasr::Transcription<'_>, tinyasr::Transcription<'static>>(tr) },
+            inner: unsafe {
+                std::mem::transmute::<tinyasr::Transcription<'_>, tinyasr::Transcription<'static>>(
+                    tr,
+                )
+            },
             audio: Vec::new(),
             pos: 0,
             finished: false,
@@ -617,15 +720,14 @@ pub extern "C" fn avaflow_decode_media(
     out_len: *mut usize,
     sample_rate_out: *mut u32,
 ) -> i32 {
-    use symphonia::core::audio::{Audio, GenericAudioBufferRef};
     use symphonia::core::codecs::audio::AudioDecoderOptions;
     use symphonia::core::codecs::registry::CodecRegistry;
     use symphonia::core::common::Tier;
     use symphonia::core::errors::Error as SymphoniaError;
+    use symphonia::core::formats::probe::Hint;
     use symphonia::core::formats::FormatOptions;
     use symphonia::core::io::MediaSourceStream;
     use symphonia::core::meta::MetadataOptions;
-    use symphonia::core::probe::Hint;
     use symphonia_opus::OpusDecoder;
 
     if bytes.is_null() || len == 0 || out.is_null() || out_len.is_null() {
@@ -634,7 +736,10 @@ pub extern "C" fn avaflow_decode_media(
     }
     let data = unsafe { std::slice::from_raw_parts(bytes, len) };
 
-    let mss = MediaSourceStream::new(Box::new(std::io::Cursor::new(data.to_vec())), Default::default());
+    let mss = MediaSourceStream::new(
+        Box::new(std::io::Cursor::new(data.to_vec())),
+        Default::default(),
+    );
     let mut format = match symphonia::default::get_probe().probe(
         &Hint::new(),
         mss,
@@ -648,11 +753,12 @@ pub extern "C" fn avaflow_decode_media(
         }
     };
 
-    let (track_id, params) = match format
-        .tracks()
-        .iter()
-        .find_map(|t| t.codec_params.as_ref().and_then(|p| p.audio().cloned()).map(|a| (t.id, a)))
-    {
+    let (track_id, params) = match format.tracks().iter().find_map(|t| {
+        t.codec_params
+            .as_ref()
+            .and_then(|p| p.audio().cloned())
+            .map(|a| (t.id, a))
+    }) {
         Some(v) => v,
         None => {
             set_err("no audio track");
@@ -677,7 +783,11 @@ pub extern "C" fn avaflow_decode_media(
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
             Ok(None) => break,
-            Err(SymphoniaError::IoError(ref e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+            Err(SymphoniaError::IoError(ref e))
+                if e.kind() == std::io::ErrorKind::UnexpectedEof =>
+            {
+                break
+            }
             Err(SymphoniaError::ResetRequired) => break,
             Err(e) => {
                 set_err(format!("packet: {e}"));
@@ -761,13 +871,15 @@ fn to_mono_f32(buf: &GenericAudioBufferRef<'_>) -> (u32, usize, Vec<f32>) {
         GenericAudioBufferRef::U8(b) => fold!(b, |s: u8| s as f32 / 128.0),
         GenericAudioBufferRef::U16(b) => fold!(b, |s: u16| s as f32 / 32768.0),
         GenericAudioBufferRef::U24(b) => {
-            fold!(b, |s: symphonia::core::audio::sample::u24| s.inner() as f32 / 8_388_608.0)
+            fold!(b, |s: symphonia::core::audio::sample::u24| s.inner() as f32
+                / 8_388_608.0)
         }
         GenericAudioBufferRef::U32(b) => fold!(b, |s: u32| s as f32 / 2_147_483_648.0),
         GenericAudioBufferRef::S8(b) => fold!(b, |s: i8| s as f32 / 128.0),
         GenericAudioBufferRef::S16(b) => fold!(b, |s: i16| s as f32 / 32768.0),
         GenericAudioBufferRef::S24(b) => {
-            fold!(b, |s: symphonia::core::audio::sample::i24| s.inner() as f32 / 8_388_608.0)
+            fold!(b, |s: symphonia::core::audio::sample::i24| s.inner() as f32
+                / 8_388_608.0)
         }
         GenericAudioBufferRef::S32(b) => fold!(b, |s: i32| s as f32 / 2_147_483_648.0),
         GenericAudioBufferRef::F32(b) => fold!(b, |s: f32| s),
@@ -776,7 +888,9 @@ fn to_mono_f32(buf: &GenericAudioBufferRef<'_>) -> (u32, usize, Vec<f32>) {
 }
 
 fn resample_16k(input: &[f32], from_rate: u32) -> Result<Vec<f32>, String> {
-    use rubato::{Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType, WindowFunction};
+    use rubato::{
+        Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType, WindowFunction,
+    };
     const TARGET: u32 = 16_000;
     if from_rate == TARGET || input.is_empty() {
         return Ok(input.to_vec());
@@ -789,14 +903,9 @@ fn resample_16k(input: &[f32], from_rate: u32) -> Result<Vec<f32>, String> {
         interpolation: SincInterpolationType::Cubic,
         window: WindowFunction::BlackmanHarris,
     };
-    let mut resampler = SincFixedIn::<f32>::new(
-        TARGET as f64 / from_rate as f64,
-        2.0,
-        params,
-        chunk,
-        1,
-    )
-    .map_err(|e| e.to_string())?;
+    let mut resampler =
+        SincFixedIn::<f32>::new(TARGET as f64 / from_rate as f64, 2.0, params, chunk, 1)
+            .map_err(|e| e.to_string())?;
     let expected = ((input.len() as f64) * TARGET as f64 / from_rate as f64).round() as usize;
     let mut out = Vec::with_capacity(expected + 64);
     let mut pos = 0usize;
@@ -813,7 +922,9 @@ fn resample_16k(input: &[f32], from_rate: u32) -> Result<Vec<f32>, String> {
     }
     if pos < input.len() {
         let rem = input[pos..].to_vec();
-        let out_buf = resampler.process_partial(Some(&[rem]), None).map_err(|e| e.to_string())?;
+        let out_buf = resampler
+            .process_partial(Some(&[rem]), None)
+            .map_err(|e| e.to_string())?;
         if let Some(ch) = out_buf.first() {
             out.extend_from_slice(ch);
         }
