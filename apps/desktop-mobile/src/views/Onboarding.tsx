@@ -46,7 +46,11 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     modelDownload(pack.id, (p) => {
       const pct = p.totalBytes > 0 ? p.downloadedBytes / p.totalBytes : 0;
       setDlProgress(pct);
-      if (p.done && !p.error) setTimeout(() => setStep("mic"), 350);
+      if (p.done && !p.error) {
+        // remember the active pack — dictation uses exactly this one
+        s.set("activePackId", pack.id);
+        setTimeout(() => setStep("mic"), 350);
+      }
     });
   };
 

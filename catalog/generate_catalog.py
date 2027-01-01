@@ -147,7 +147,7 @@ def main() -> None:
     # ── 4. companion modules ───────────────────────────────────────────
     companions_spec = [
         ("silero_vad.onnx.gz", "vad", "Silero VAD", "Voice activity detection & end-of-turn.", "MIT",
-         "snakers4/silero-vad", True),
+         HF_UPSTREAM, True),
         ("tinylid.bin.gz", "lid", "TinyLID", "78-language spoken-language identification.", "Apache-2.0",
          HF_UPSTREAM, True),
         ("tinypar.tpar.gz", "paragrapher", "TinyPar", "Automatic punctuation & paragraph restoration.", "Apache-2.0",
@@ -172,7 +172,7 @@ def main() -> None:
             "rtl": False,
             "size_bytes": files[name]["size"],
             "sha256": files[name]["sha256"],
-            "url": resolve_url(src, f"models/{name}" if src == HF_UPSTREAM else name),
+            "url": resolve_url(src, f"models/{name}" if src == HF_UPSTREAM else name),  # noqa: plain name only for external repos
             "license": lic,
             "source": src,
             "optional": False,

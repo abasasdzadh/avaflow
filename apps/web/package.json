@@ -6,11 +6,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && mkdir -p public/catalog && cp ../../catalog/models.json public/catalog/ && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --max-warnings 0",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "predev": "mkdir -p public/catalog && cp ../../catalog/models.json public/catalog/"
   },
   "dependencies": {
     "@avaflow/ui": "workspace:*",

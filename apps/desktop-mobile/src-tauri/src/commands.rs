@@ -358,8 +358,8 @@ pub async fn transcribe_file(
     state: State<'_, AppState>,
     opts: TranscribeOpts,
 ) -> Result<TranscriptDto, String> {
-    // TODO(Phase 3): resolve the active pack from settings instead of "fa".
-    let engine = crate::transcribe::ensure_engine(&state, "fa")?;
+    let pack_id = resolve_pack(&state, opts.pack_id.as_deref())?;
+    let engine = crate::transcribe::ensure_engine(&state, &pack_id)?;
     let app2 = app.clone();
 
     let audio = crate::transcribe::decode_file(std::path::Path::new(&opts.path))?;
@@ -404,6 +404,7 @@ pub struct TranscribeOpts {
     language: Option<String>,
     beam: Option<usize>,
     hotwords: Option<Vec<String>>,
+    pack_id: Option<String>,
 }
 
 // ── history ───────────────────────────────────────────────────────────
@@ -537,6 +538,24 @@ pub fn hotword_toggle(state: State<'_, AppState>, id: i64, enabled: bool) -> Res
 
 // ── dictation (live, system-wide) ─────────────────────────────────────
 
+/// Resolve which pack to use: the requested one if installed, otherwise the
+/// first installed language pack. Clear error if nothing is installed.
+fn resolve_pack(state: &AppState, requested: Option<&str>) -> Result<String, String> {
+    let registry = state.registry()?;
+    let installed = registry.packs().iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+    if let Some(id) = requested {
+        if installed.iter().any(|i| i == id) {
+            return Ok(id.to_owned());
+        }
+    }
+    let catalog = state.catalog()?;
+    catalog
+        .language_packs()
+        .find(|p| installed.iter().any(|i| i == &p.id))
+        .map(|p| p.id.clone())
+        .ok_or_else(|| "no model pack installed yet — open the Models tab and download one".to_owned())
+}
+
 #[tauri::command]
 pub fn dictate_start(
     app: AppHandle,
@@ -545,10 +564,10 @@ pub fn dictate_start(
     beam: Option<usize>,
     hotwords: Option<Vec<String>>,
     paste: Option<bool>,
+    pack_id: Option<String>,
 ) -> Result<(), String> {
-    // active pack resolution: settings table → default fa
-    let pack_id = "fa"; // TODO(Phase 3 polish): read activePackId from settings
-    let engine = crate::transcribe::ensure_engine(&state, pack_id)?;
+    let pack_id = resolve_pack(&state, pack_id.as_deref())?;
+    let engine = crate::transcribe::ensure_engine(&state, &pack_id)?;
 
     let incognito = state
         .db()?

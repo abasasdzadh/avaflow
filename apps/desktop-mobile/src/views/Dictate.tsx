@@ -31,7 +31,7 @@ export default function Dictate() {
     }
     setError(null);
     try {
-      await dictateStart(settings.engineLanguage(), settings.beam);
+      await dictateStart(settings.engineLanguage(), settings.beam, undefined, settings.activePackId);
       setRunning(true);
     } catch (e) {
       setError(String(e));

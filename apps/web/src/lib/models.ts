@@ -32,11 +32,34 @@ export interface Catalog {
   packs: PackEntry[];
 }
 
+/** The catalog file is snake_case (Rust generator); normalize to our TS shape. */
+function normalizePack(raw: Record<string, unknown>): PackEntry {
+  const names = (raw.display_names ?? raw.displayNames ?? {}) as { en?: string; fa?: string };
+  return {
+    id: String(raw.id ?? ""),
+    kind: String(raw.kind ?? ""),
+    languages: Array.isArray(raw.languages) ? (raw.languages as string[]) : [],
+    displayNames: { en: names.en ?? "", fa: names.fa ?? names.en ?? "" },
+    sizeBytes: Number(raw.size_bytes ?? raw.sizeBytes ?? 0),
+    sha256: String(raw.sha256 ?? ""),
+    url: String(raw.url ?? ""),
+    license: String(raw.license ?? ""),
+    optional: Boolean(raw.optional ?? false),
+    recommended: Boolean(raw.recommended ?? false),
+    tier: String(raw.tier ?? "standard"),
+    file: String(raw.file ?? ""),
+  };
+}
+
 export async function loadCatalog(): Promise<Catalog> {
   // relative to the Pages base (e.g. /avaflow/catalog/models.json)
   const res = await fetch("catalog/models.json");
   if (!res.ok) throw new Error(`catalog fetch ${res.status}`);
-  return res.json();
+  const raw = (await res.json()) as { generated_at?: string; packs?: Record<string, unknown>[] };
+  return {
+    generatedAt: String(raw.generated_at ?? ""),
+    packs: (raw.packs ?? []).map(normalizePack).filter((p) => p.id !== ""),
+  };
 }
 
 // ── IndexedDB cache ───────────────────────────────────────────────────
@@ -147,7 +170,13 @@ export async function decompressCached(entry: PackEntry): Promise<Uint8Array> {
 let wasmInit: Promise<WasmModule> | null = null;
 
 export function loadWasm(): Promise<WasmModule> {
-  wasmInit ??= import("../wasm/asr_wasm");
+  wasmInit ??= (async () => {
+    const mod = await import("../wasm/asr_wasm");
+    // instantiate the engine before any constructor runs (web target glue
+    // exposes an async default init; Vite resolves the .wasm asset URL)
+    await mod.default();
+    return mod;
+  })();
   return wasmInit;
 }
 

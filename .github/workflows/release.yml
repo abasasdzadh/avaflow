@@ -123,6 +123,11 @@ jobs:
             echo "signing=debug" >> $GITHUB_OUTPUT
           fi
       - name: Build Android (release-signed or debug fallback)
+        env:
+          TAURI_ANDROID_KEYSTORE_FILE: /tmp/avaflow-release.jks
+          TAURI_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TAURI_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TAURI_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -f /tmp/avaflow-release.jks ]; then
             pnpm --filter @avaflow/desktop tauri android build --apk --aab \

@@ -37,13 +37,24 @@ export default function App() {
 
   const fa = i18n.language.startsWith("fa");
 
-  // load catalog + check cache on boot
+  // load catalog + restore state on boot (reload must not lose the pack)
   useEffect(() => {
     void loadCatalog()
       .then(async (c) => {
         setCatalog(c);
-        const cached = await cachedPack(ESSENTIAL_FA);
-        if (cached) setProgress(1);
+        const essentials = ["silero_vad", "tinypar"];
+        const cachedPackOk = await cachedPack(ESSENTIAL_FA) !== null;
+        const companionsOk = (
+          await Promise.all(essentials.map((id) => cachedPack(id)))
+        ).every((v) => v !== null);
+        if (cachedPackOk && companionsOk) {
+          const entry = c.packs.find((p) => p.id === ESSENTIAL_FA);
+          if (entry) {
+            setPack(entry);
+            setProgress(1);
+            setStage("ready");
+          }
+        }
       })
       .catch((e) => setError(String(e)));
     return () => { void micRef.current?.stop(); };

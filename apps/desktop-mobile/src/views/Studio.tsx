@@ -49,7 +49,7 @@ export default function Studio() {
     setBusy(true); setError(null); setProgress(0);
     try {
       const dto = await transcribeFile(
-        { path, language: settings.engineLanguage(), beam: settings.beam },
+        { path, language: settings.engineLanguage(), beam: settings.beam, packId: settings.activePackId },
         (p) => { setProgress(p.progress); setPosition(p.position); },
       );
       setTranscript(dto);

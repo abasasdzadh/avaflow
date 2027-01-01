@@ -115,6 +115,7 @@ export interface TranscribeOpts {
   language: string | null;
   beam?: number;
   hotwords?: string[];
+  packId?: string | null;
 }
 
 export function transcribeFile(
@@ -130,7 +131,13 @@ export function transcribeFile(
     );
     try {
       return await invoke<TranscriptDto>("transcribe_file", {
-        opts: { path: opts.path, language: opts.language, beam: opts.beam ?? 4, hotwords: opts.hotwords ?? [] },
+        opts: {
+          path: opts.path,
+          language: opts.language,
+          beam: opts.beam ?? 4,
+          hotwords: opts.hotwords ?? [],
+          packId: opts.packId ?? null,
+        },
       });
     } finally {
       un();
@@ -166,8 +173,18 @@ export const hotwordToggle = (id: number, enabled: boolean) => invoke<boolean>("
 
 // ── dictation (live) ──────────────────────────────────────────────────
 
-export const dictateStart = (language: string | null, beam?: number, hotwords?: string[]) =>
-  invoke<void>("dictate_start", { language, beam: beam ?? 4, hotwords: hotwords ?? [] });
+export const dictateStart = (
+  language: string | null,
+  beam?: number,
+  hotwords?: string[],
+  packId?: string | null,
+) =>
+  invoke<void>("dictate_start", {
+    language,
+    beam: beam ?? 4,
+    hotwords: hotwords ?? [],
+    packId: packId ?? null,
+  });
 export const dictateStop = () => invoke<string>("dictate_stop");
 export const dictateCancel = () => invoke<void>("dictate_cancel");
 
