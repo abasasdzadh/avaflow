@@ -13,10 +13,32 @@ import "../../core/app_state.dart";
 import "../../core/theme.dart";
 import "../../data/database.dart";
 import "../../l10n/generated/app_localizations.dart";
-import "../../services/asr/ffi_asr_engine.dart";
+import "../../services/asr/engine_factory.dart";
 import "../../services/asr/models.dart";
 import "../../services/model_manager/model_manager.dart";
 import "../../services/post_process/post_process.dart";
+
+/// Type-erased live-session holder bridging platform implementations.
+class _SessionHolder {
+  bool bound = false;
+  dynamic _impl;
+
+  void bind(dynamic impl) {
+    _impl = impl;
+    bound = true;
+  }
+
+  void unbind() {
+    _impl = null;
+    bound = false;
+  }
+
+  List<StreamEvent> push(Float32List pcm) =>
+      bound ? _impl.push(pcm) as List<StreamEvent> : const [];
+
+  List<StreamEvent> finish() =>
+      bound ? _impl.finish() as List<StreamEvent> : const [];
+}
 
 class DictateView extends StatefulWidget {
   const DictateView({super.key});
@@ -27,8 +49,11 @@ class DictateView extends StatefulWidget {
 
 class _DictateViewState extends State<DictateView> {
   final AudioRecorder _recorder = AudioRecorder();
-  FfiAsrEngine? _engine;
-  FfiSession? _session;
+  PlatformEngine? _engine;
+
+  /// Live session handle; typed via the platform factory at runtime.
+  final _session = _SessionHolder();
+
   StreamSubscription<Uint8List>? _micSub;
 
   bool _running = false;
@@ -38,7 +63,7 @@ class _DictateViewState extends State<DictateView> {
   double _level = 0;
   String? _error;
 
-  Future<FfiAsrEngine?> _loadEngine() async {
+  Future<PlatformEngine?> _loadEngine() async {
     if (_engine != null) return _engine;
     final packId = SettingsScope.of(context).settings.activePackId;
     if (packId == null || !mounted) {
@@ -53,7 +78,7 @@ class _DictateViewState extends State<DictateView> {
       setState(() => _error = "pack files missing — re-download in Models");
       return null;
     }
-    final engine = FfiAsrEngine.load(
+    final engine = await loadEngine(
       packBytes: Uint8List.fromList(gzip.decode(await packFile.readAsBytes())),
       vadBytes: Uint8List.fromList(gzip.decode(await vadFile.readAsBytes())),
     );
@@ -90,10 +115,12 @@ class _DictateViewState extends State<DictateView> {
       }
       final settings = SettingsScope.of(context).settings;
       final hotwords = await _loadHotwords();
-      _session = engine.openSession(
-        language: settings.engineLanguage(),
-        beam: 4,
-        hotwords: hotwords,
+      _session.bind(
+        engine.openSession(
+          language: settings.engineLanguage(),
+          beam: 4,
+          hotwords: hotwords,
+        ),
       );
       setState(() {
         _partial = "";
@@ -130,10 +157,8 @@ class _DictateViewState extends State<DictateView> {
     await _recorder.stop();
     final settings = SettingsScope.of(context).settings;
     var text = _finalText;
-    if (_session != null) {
-      _session!.finish();
-      _session = null;
-    }
+    _session.finish();
+    _session.unbind();
     if (text.trim().isEmpty) return;
 
     final cleaned = cleanupWords(
@@ -167,7 +192,7 @@ class _DictateViewState extends State<DictateView> {
   }
 
   void _onPcm(Uint8List chunk) {
-    if (_session == null || _closedNow) return;
+    if (!_session.bound || _closedNow) return;
     final f32 = Float32List(chunk.length ~/ 2);
     final bd = ByteData.sublistView(chunk);
     var sum = 0.0;
@@ -179,7 +204,7 @@ class _DictateViewState extends State<DictateView> {
     if (f32.isNotEmpty) {
       setState(() => _level = math.sqrt(sum / f32.length).clamp(0.0, 1.0));
     }
-    final events = _session!.push(f32);
+    final events = _session.push(f32);
     for (final ev in events) {
       switch (ev) {
         case PartialEvent(:final text):

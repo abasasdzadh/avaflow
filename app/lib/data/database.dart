@@ -1,12 +1,9 @@
 //! AvaFlow local database — Drift (SQLite + FTS5).
 //! History, settings and hotwords, 100% on-device.
 
-import "dart:io";
-
 import "package:drift/drift.dart";
-import "package:drift/native.dart";
-import "package:path/path.dart" as p;
-import "package:path_provider/path_provider.dart";
+
+import "db_connection.dart";
 
 part "database.g.dart";
 
@@ -36,7 +33,7 @@ class Hotwords extends Table {
 
 @DriftDatabase(tables: [History, Settings, Hotwords])
 class AvaDatabase extends _$AvaDatabase {
-  AvaDatabase() : super(_open());
+  AvaDatabase() : super(openConnection());
 
   @override
   int get schemaVersion => 1;
@@ -167,16 +164,4 @@ class AvaDatabase extends _$AvaDatabase {
       (update(hotwords)..where((h) => h.id.equals(id))).write(
         HotwordsCompanion(enabled: Value(enabled)),
       );
-}
-
-DatabaseConnection _open() {
-  return DatabaseConnection.delayed(
-    Future(() async {
-      final support = await getApplicationSupportDirectory();
-      final dir = Directory(p.join(support.path, "data"));
-      await dir.create(recursive: true);
-      final file = File(p.join(dir.path, "avaflow.sqlite"));
-      return DatabaseConnection(NativeDatabase.createInBackground(file));
-    }),
-  );
 }
