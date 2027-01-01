@@ -9,7 +9,7 @@ interface WasmModule {
   AsrModels: typeof AsrModels;
   AsrSession: typeof AsrSession;
   AsrFileJob: typeof AsrFileJob;
-  default: (input?: unknown) => Promise<void>;
+  default: (input?: never) => Promise<unknown>;
 }
 
 export interface PackEntry {
