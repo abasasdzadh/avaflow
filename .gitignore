@@ -1,0 +1,51 @@
+# ── Secrets & signing keys — NEVER commit ─────────────────────────────
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision
+*.cer
+*.certSigningRequest
+*.profdata
+keystore.properties
+.env
+.env.*
+!.env.example
+
+# ── Build artifacts ───────────────────────────────────────────────────
+target/
+dist/
+build/
+out/
+.vite/
+node_modules/
+coverage/
+*.tsbuildinfo
+
+# ── ASR models — downloaded at runtime by the user, never in the repo ─
+models/
+*.tzf
+*.tzf.gz
+*.onnx
+*.zipformer/
+
+# ── Generated mobile shells (CI runs `tauri android|ios init`) ───────
+gen/
+
+# ── OS / editor noise ─────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.hydrate
+*.swp
+
+# ── Tauri ─────────────────────────────────────────────────────────────
+src-tauri/gen/
+src-tauri/target/
+src-tauri/WixTools/
+src-tauri/Cargo.lock.bak
