@@ -84,39 +84,28 @@ jobs:
         if: matrix.os == 'macos-latest'
         run: flutter build macos --release
         working-directory: app
-      - name: Bundle native lib into app output
-        shell: bash
-        run: |
-          OS="${{ matrix.os }}"
-          case "$OS" in
-            windows-*)
-              DEST="app/build/windows/x64/runner/Release"
-              cp app/bundle/native/$NATIVE_LIB_NAME "$DEST/" ;;
-            ubuntu-*)
-              DEST="app/build/linux/x64/release/bundle"
-              cp app/bundle/native/$NATIVE_LIB_NAME "$DEST/lib/" ;;
-            macos-*)
-              DEST="app/build/macos/Build/Products/Release/avaflow.app/Contents/Frameworks"
-              mkdir -p "$DEST"
-              cp app/bundle/native/$NATIVE_LIB_NAME "$DEST/" ;;
-          esac
       - name: Stage artifacts
         shell: bash
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          mkdir -p release
+          RELEASE_DIR="$GITHUB_WORKSPACE/release"
+          mkdir -p "$RELEASE_DIR"
           case "${{ matrix.os }}" in
             windows-*)
-              cd app/build/windows/x64/runner/Release
-              7z a -tzip "..\\..\\..\\..\\..\\release\\AvaFlow-${VERSION}-windows-${{ matrix.arch }}.zip" * ;;
+              DEST="$GITHUB_WORKSPACE/app/build/windows/x64/runner/Release"
+              cp "$GITHUB_WORKSPACE/app/bundle/native/$NATIVE_LIB_NAME" "$DEST/" 2>/dev/null || true
+              (cd "$DEST" && 7z a -tzip "$RELEASE_DIR/AvaFlow-${VERSION}-windows-${{ matrix.arch }}.zip" *) ;;
             ubuntu-*)
-              cd app/build/linux/x64/release/bundle
-              tar czf "${{ github.workspace }}/release/AvaFlow-${VERSION}-linux-${{ matrix.arch }}.tar.gz" * ;;
+              DEST="$GITHUB_WORKSPACE/app/build/linux/x64/release/bundle"
+              cp "$GITHUB_WORKSPACE/app/bundle/native/$NATIVE_LIB_NAME" "$DEST/lib/" 2>/dev/null || true
+              (cd "$DEST" && tar czf "$RELEASE_DIR/AvaFlow-${VERSION}-linux-${{ matrix.arch }}.tar.gz" *) ;;
             macos-*)
-              cd app/build/macos/Build/Products/Release
-              ditto -c -k --sequesterRsrc --keepParent avaflow.app "avaflow.app.zip"
-              cp avaflow.app.zip "${{ github.workspace }}/release/AvaFlow-${VERSION}-macos-${{ matrix.arch }}.zip" ;;
+              DEST="$GITHUB_WORKSPACE/app/build/macos/Build/Products/Release"
+              cp "$GITHUB_WORKSPACE/app/bundle/native/$NATIVE_LIB_NAME"                 "$DEST/avaflow.app/Contents/Frameworks/" 2>/dev/null || true
+              (cd "$DEST" && ditto -c -k --sequesterRsrc --keepParent avaflow.app \
+                "$RELEASE_DIR/AvaFlow-${VERSION}-macos-${{ matrix.arch }}.zip") ;;
           esac
+          ls -la "$RELEASE_DIR/"
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}-${{ matrix.arch }}
