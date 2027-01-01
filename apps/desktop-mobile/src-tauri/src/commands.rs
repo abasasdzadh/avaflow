@@ -157,6 +157,7 @@ pub async fn model_download(
     let file = pack.file.clone();
     let pid = pack_id.clone();
     let models_dir2 = models_dir.clone();
+    let app_emit = app.clone();
 
     // run on a worker thread, emitting progress events
     let result = tokio::task::spawn_blocking(move || {
@@ -166,7 +167,7 @@ pub async fn model_download(
         rt.block_on(async {
             downloader
                 .download(&pack.url, &models_dir, Some(&expected), |p| {
-                    let _ = app.emit(
+                    let _ = app_emit.emit(
                         &format!("model-progress:{pid}"),
                         serde_json::json!({
                             "packId": pid,
@@ -368,7 +369,7 @@ pub async fn transcribe_file(
         let cfg = asr_core::EngineConfig {
             language: opts.language.clone(),
             beam: opts.beam.unwrap_or(4),
-            hotwords: opts.hotwords.clone(),
+            hotwords: opts.hotwords.clone().unwrap_or_default(),
             ..Default::default()
         };
         let mut job = engine.open_file_job(&cfg, audio.samples).map_err(|e| e.to_string())?;
