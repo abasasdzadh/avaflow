@@ -67,9 +67,16 @@ pub mod facade {
         /// Silero `.onnx` payload; `para_bytes` = optional decompressed `tinypar`
         /// payload (applied before the models are frozen for shared use).
         #[wasm_bindgen(constructor)]
-        pub fn new(pack_bytes: &[u8], vad_bytes: &[u8], para_bytes: Option<Box<[u8]>>) -> Result<AsrModels, JsValue> {
-            let mut models = tinyasr::Models::load(tinyasr::Files { asr: pack_bytes, vad: vad_bytes })
-                .map_err(|e| JsValue::from_str(&format!("tinyasr load: {e}")))?;
+        pub fn new(
+            pack_bytes: &[u8],
+            vad_bytes: &[u8],
+            para_bytes: Option<Box<[u8]>>,
+        ) -> Result<AsrModels, JsValue> {
+            let mut models = tinyasr::Models::load(tinyasr::Files {
+                asr: pack_bytes,
+                vad: vad_bytes,
+            })
+            .map_err(|e| JsValue::from_str(&format!("tinyasr load: {e}")))?;
             if let Some(para) = para_bytes {
                 models
                     .set_para(Some(&para))
@@ -79,14 +86,21 @@ pub mod facade {
             // is explicitly freed by `free()` (the only JS-visible owner), so
             // a page-lifetime leak equals the intended model lifetime.
             let leaked: &'static tinyasr::Models = Box::leak(Box::new(models));
-            Ok(AsrModels { inner: Some(leaked) })
+            Ok(AsrModels {
+                inner: Some(leaked),
+            })
         }
 
         /// Languages the loaded pack supports.
         pub fn languages(&self) -> Vec<JsValue> {
             self.inner
                 .as_ref()
-                .map(|m| m.langs().into_iter().map(|l| JsValue::from_str(l)).collect())
+                .map(|m| {
+                    m.langs()
+                        .into_iter()
+                        .map(|l| JsValue::from_str(l))
+                        .collect()
+                })
                 .unwrap_or_default()
         }
 
@@ -105,13 +119,25 @@ pub mod facade {
         /// languages (tinylid auto-detect runs in JS if needed).
         #[wasm_bindgen(constructor)]
         pub fn new(models: &AsrModels, lang: &str, beam: usize) -> Result<AsrSession, JsValue> {
-            let m = *models.inner.as_ref().ok_or_else(|| JsValue::from_str("models freed"))?;
-            let session = tinyasr::Session::new(m, lang, tinyasr::Options { beam: beam.max(1), ..Default::default() })
-                .map_err(|e| JsValue::from_str(&format!("session: {e}")))?;
+            let m = *models
+                .inner
+                .as_ref()
+                .ok_or_else(|| JsValue::from_str("models freed"))?;
+            let session = tinyasr::Session::new(
+                m,
+                lang,
+                tinyasr::Options {
+                    beam: beam.max(1),
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| JsValue::from_str(&format!("session: {e}")))?;
             Ok(AsrSession {
                 // SAFETY: `m` points into a leaked Box owned by AsrModels which
                 // outlives the session (JS holds both).
-                inner: unsafe { std::mem::transmute::<tinyasr::Session<'_>, tinyasr::Session<'static>>(session) },
+                inner: unsafe {
+                    std::mem::transmute::<tinyasr::Session<'_>, tinyasr::Session<'static>>(session)
+                },
                 finalized: Vec::new(),
                 keep_models_alive: models.inner,
             })
@@ -124,7 +150,10 @@ pub mod facade {
             }
             let events = self.inner.push(pcm);
             let out = map_events(&events, &mut self.finalized);
-            Ok(out.into_iter().map(js_from).collect::<Result<Vec<_>, _>>()?)
+            Ok(out
+                .into_iter()
+                .map(js_from)
+                .collect::<Result<Vec<_>, _>>()?)
         }
 
         /// End-of-audio: flushes and finalizes everything.
@@ -132,7 +161,10 @@ pub mod facade {
             let events = self.inner.finish();
             let mut out = map_events(&events, &mut self.finalized);
             out.push(WasmEvent::EndOfTurn);
-            Ok(out.into_iter().map(js_from).collect::<Result<Vec<_>, _>>()?)
+            Ok(out
+                .into_iter()
+                .map(js_from)
+                .collect::<Result<Vec<_>, _>>()?)
         }
 
         /// All finalized words so far.
@@ -154,11 +186,15 @@ pub mod facade {
             match ev {
                 Event::Commit(ws) => {
                     finalized.extend(ws.iter().map(to_wasm_word));
-                    out.push(WasmEvent::Finalized { words: finalized.clone() });
+                    out.push(WasmEvent::Finalized {
+                        words: finalized.clone(),
+                    });
                 }
                 Event::Replace(ws) => {
                     *finalized = ws.iter().map(to_wasm_word).collect();
-                    out.push(WasmEvent::Finalized { words: finalized.clone() });
+                    out.push(WasmEvent::Finalized {
+                        words: finalized.clone(),
+                    });
                 }
                 Event::Partial { open, tail } => {
                     let mut text = String::new();
@@ -179,7 +215,12 @@ pub mod facade {
     }
 
     fn to_wasm_word(w: &tinyasr::Word) -> WasmWord {
-        WasmWord { text: w.text.clone(), start: w.start, end: w.end, join: w.join }
+        WasmWord {
+            text: w.text.clone(),
+            start: w.start,
+            end: w.end,
+            join: w.join,
+        }
     }
 
     fn js_from(ev: WasmEvent) -> Result<JsValue, JsValue> {
@@ -200,12 +241,24 @@ pub mod facade {
     #[wasm_bindgen]
     impl AsrFileJob {
         #[wasm_bindgen(constructor)]
-        pub fn new(models: &AsrModels, lang: &str, beam: usize, duration_hint: f32) -> Result<AsrFileJob, JsValue> {
-            let m = *models.inner.as_ref().ok_or_else(|| JsValue::from_str("models freed"))?;
+        pub fn new(
+            models: &AsrModels,
+            lang: &str,
+            beam: usize,
+            duration_hint: f32,
+        ) -> Result<AsrFileJob, JsValue> {
+            let m = *models
+                .inner
+                .as_ref()
+                .ok_or_else(|| JsValue::from_str("models freed"))?;
             let tr = tinyasr::Transcription::new(m, lang, beam.max(1))
                 .map_err(|e| JsValue::from_str(&format!("transcription: {e}")))?;
             Ok(AsrFileJob {
-                inner: unsafe { std::mem::transmute::<tinyasr::Transcription<'_>, tinyasr::Transcription<'static>>(tr) },
+                inner: unsafe {
+                    std::mem::transmute::<tinyasr::Transcription<'_>, tinyasr::Transcription<'static>>(
+                        tr,
+                    )
+                },
                 audio: Vec::new(),
                 pos: 0,
                 finished: false,
@@ -237,7 +290,12 @@ pub mod facade {
             let mut words: Vec<WasmWord> = Vec::new();
             while let Some(run) = self.inner.next() {
                 for w in run {
-                    words.push(WasmWord { text: w.text, start: w.start, end: w.end, join: w.join });
+                    words.push(WasmWord {
+                        text: w.text,
+                        start: w.start,
+                        end: w.end,
+                        join: w.join,
+                    });
                 }
             }
             self.transcript = Some(words);
