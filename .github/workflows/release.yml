@@ -89,6 +89,13 @@ jobs:
         run: |
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
           echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
+          # cc-rs (ring/rustls) needs the per-ABI clang wrappers on PATH
+          NDK_BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "PATH=$NDK_BIN:$PATH" >> $GITHUB_ENV
+          echo "CC_aarch64_linux_android=$NDK_BIN/aarch64-linux-android24-clang" >> $GITHUB_ENV
+          echo "AR_aarch64_linux_android=$NDK_BIN/llvm-ar" >> $GITHUB_ENV
+          echo "CC_x86_64_linux_android=$NDK_BIN/x86_64-linux-android24-clang" >> $GITHUB_ENV
+          echo "AR_x86_64_linux_android=$NDK_BIN/llvm-ar" >> $GITHUB_ENV
       - name: Init Android project
         run: pnpm --filter @avaflow/desktop tauri android init
       - name: Verbose aarch64 lib build (surface gradle-hidden errors)
