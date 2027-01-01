@@ -35,7 +35,7 @@ jobs:
         if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev libudev-dev libgtk-3-dev libayatana-appindicator3-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf libxdo-dev libssl-dev libasound2-dev libudev-dev libgtk-3-dev libayatana-appindicator3-dev
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -89,6 +89,8 @@ jobs:
         run: |
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
           echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
+      - name: Init Android project
+        run: pnpm --filter @avaflow/desktop tauri android init
       - name: Decode signing keystore (or fall back to debug)
         id: keystore
         env:
@@ -97,27 +99,19 @@ jobs:
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/avaflow-release.jks
             echo "signing=release" >> $GITHUB_OUTPUT
-          else
-            echo "signing=debug" >> $GITHUB_OUTPUT
-          fi
-      - name: Prepare signing properties
-        if: steps.keystore.outputs.signing == 'release'
-        run: |
-          cat > apps/desktop-mobile/src-tauri/gen/android/keystore.properties <<'EOF'
+            cat > apps/desktop-mobile/src-tauri/gen/android/keystore.properties <<EOF
           storeFile=/tmp/avaflow-release.jks
           storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
           keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
           EOF
-      - name: Build Android release (release or debug-signed fallback)
-        env:
-          TAURI_ANDROID_KEYSTORE_FILE: /tmp/avaflow-release.jks
-          TAURI_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          TAURI_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          TAURI_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+            echo "keystore.properties written"
+          else
+            echo "signing=debug" >> $GITHUB_OUTPUT
+          fi
+      - name: Build Android (release-signed or debug fallback)
         run: |
-          pnpm --filter @avaflow/desktop tauri android init || true
-          if [ -f apps/desktop-mobile/src-tauri/gen/android/keystore.properties ] && [ -f /tmp/avaflow-release.jks ]; then
+          if [ -f /tmp/avaflow-release.jks ]; then
             pnpm --filter @avaflow/desktop tauri android build --apk --aab
           else
             pnpm --filter @avaflow/desktop tauri android build --apk --debug
