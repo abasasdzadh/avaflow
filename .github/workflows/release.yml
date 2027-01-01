@@ -106,7 +106,7 @@ jobs:
                 "$RELEASE_DIR/AvaFlow-${VERSION}-macos-${{ matrix.arch }}.zip") ;;
           esac
           ls -la "$RELEASE_DIR/"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.os }}-${{ matrix.arch }}
           path: release/*
@@ -226,7 +226,7 @@ jobs:
           done
         working-directory: app
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android
           path: |
@@ -316,7 +316,7 @@ jobs:
             app/build/ios/iphonesimulator/Runner.app \
             "release/AvaFlow-$VERSION-ios-simulator.zip"
           ls -la release/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ios-unsigned
           path: release/*
