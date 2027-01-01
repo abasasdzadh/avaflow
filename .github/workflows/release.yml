@@ -172,19 +172,15 @@ jobs:
           else
             echo "signing=debug" >> $GITHUB_OUTPUT
           fi
-      - name: Force plugin compileSdk 36 (AAR metadata requirement)
-        run: |
-          # Rewrite every plugin gradle file that pins an older compileSdk
-          grep -rl "compileSdk = 3[0-5]\|compileSdkVersion 3[0-5]"             ~/.pub-cache/hosted/pub.dev/*/android/build.gradle 2>/dev/null | while read -r f; do
-            sed -i "s/compileSdk = 3[0-5]/compileSdk = 36/; s/compileSdkVersion 3[0-5]/compileSdkVersion 36/" "$f"
-          done
-          grep -rl "compileSdk = flutter.compileSdkVersion" \
-            ~/.pub-cache/hosted/pub.dev/*/android/build.gradle 2>/dev/null | while read -r f; do
-            sed -i "s/compileSdk = flutter.compileSdkVersion/compileSdk = 36/" "$f"
-          done
       - name: Build APK + AAB
         run: |
           flutter pub get
+          # Rewrite every plugin gradle file AFTER pub get (cache files only
+          # exist now). file_picker's flutter_plugin_android_lifecycle requires
+          # AAR metadata compiled against SDK 36.
+          grep -rl "compileSdk" ~/.pub-cache/hosted/pub.dev/*/android/build.gradle 2>/dev/null | while read -r f; do
+            sed -i "s/compileSdk = 3[0-5]/compileSdk = 36/; s/compileSdkVersion 3[0-5]/compileSdkVersion 36/; s/compileSdk = flutter.compileSdkVersion/compileSdk = 36/; s/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/" "$f"
+          done
           if [ -f /tmp/avaflow-release.jks ]; then
             flutter build apk --release --target-platform android-arm64,android-x64
             flutter build appbundle --release --target-platform android-arm64,android-x64
