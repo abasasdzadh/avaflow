@@ -4,6 +4,8 @@
 
 import type { AsrModels } from "../wasm/asr_wasm.js";
 
+type WasmModule = typeof import("../wasm/asr_wasm.js");
+
 export interface PackEntry {
   id: string;
   kind: string;

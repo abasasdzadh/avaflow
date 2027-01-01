@@ -6,7 +6,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/dist", "**/target", "**/node_modules", "**/src-tauri/gen", "packages/ui/src/assets/**"] },
+  { ignores: ["**/dist", "**/target", "**/node_modules", "**/src-tauri/gen", "packages/ui/src/assets/**", "**/src/wasm/**"] },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {
