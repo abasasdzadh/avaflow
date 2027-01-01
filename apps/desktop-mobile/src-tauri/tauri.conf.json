@@ -1,0 +1,63 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AvaFlow",
+  "version": "0.1.0",
+  "identifier": "app.avaflow.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "AvaFlow",
+        "width": 1080,
+        "height": 720,
+        "minWidth": 420,
+        "minHeight": 560,
+        "center": true,
+        "decorations": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: asset: blob:; media-src 'self' asset: blob:; connect-src 'self' ipc: http://ipc.localhost"
+    },
+    "trayIcon": {
+      "iconPath": "icons/icon.png",
+      "iconAsTemplate": true,
+      "tooltip": "AvaFlow — offline dictation"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm", "appimage", "msi", "nsis", "dmg", "app", "dmg"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Productivity",
+    "shortDescription": "Offline-first speech-to-text & system-wide dictation",
+    "longDescription": "AvaFlow turns speech into text entirely on-device: streaming dictation, high-accuracy second pass, media import with subtitles, in 75 languages. No cloud. No telemetry.",
+    "createUpdaterArtifacts": true,
+    "linux": {
+      "appimage": { "bundleMediaFramework": false }
+    },
+    "android": {
+      "minSdkVersion": 24
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEY1RTFGQjgwQTMwREUyOEQKUldTTjRnMmpnUHZoOVR1Mm5vK0NzTkN1WGRWQ2RkSDc0aHZLd1NBUlVyVUZqVGhEdFNaYnVPeEEK",
+      "endpoints": [
+        "https://github.com/abasasdzadh/avaflow/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

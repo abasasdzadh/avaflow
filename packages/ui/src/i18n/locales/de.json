@@ -1,0 +1,28 @@
+{
+  "common": {
+    "appName": "AvaFlow",
+    "tagline": "Spracherkennung, komplett offline",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "delete": "Löschen",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "close": "Schließen",
+    "next": "Weiter",
+    "back": "Zurück",
+    "finish": "Fertig",
+    "search": "Suchen",
+    "download": "Herunterladen"
+  },
+  "nav": {
+    "dictate": "Diktat",
+    "studio": "Studio",
+    "history": "Verlauf",
+    "models": "Modelle",
+    "settings": "Einstellungen"
+  },
+  "dictate": {
+    "listening": "Ich höre zu…",
+    "autoDetect": "Sprache automatisch erkennen"
+  }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "audio-io"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "AvaFlow audio pipeline: media decode (symphonia) + resample (rubato) → 16 kHz mono f32 PCM; optional cpal capture"
+
+[features]
+default = []
+# Microphone capture (cpal). Enabled by the desktop/mobile shell, not by
+# tests or the pure decoders — keeps Linux dev machines without ALSA green.
+capture = ["dep:cpal"]
+
+[dependencies]
+symphonia = { workspace = true }
+symphonia-opus = { workspace = true }
+rubato = { workspace = true }
+cpal = { workspace = true, optional = true }
+thiserror = { workspace = true }

@@ -1,0 +1,28 @@
+{
+  "common": {
+    "appName": "أفافلو",
+    "tagline": "تحويل الكلام إلى نص، دون اتصال بالإنترنت",
+    "cancel": "إلغاء",
+    "save": "حفظ",
+    "delete": "حذف",
+    "copy": "نسخ",
+    "copied": "تم النسخ",
+    "close": "إغلاق",
+    "next": "التالي",
+    "back": "السابق",
+    "finish": "إنهاء",
+    "search": "بحث",
+    "download": "تنزيل"
+  },
+  "nav": {
+    "dictate": "الإملاء",
+    "studio": "الاستوديو",
+    "history": "السجل",
+    "models": "النماذج",
+    "settings": "الإعدادات"
+  },
+  "dictate": {
+    "listening": "أستمع…",
+    "autoDetect": "كشف تلقائي للغة"
+  }
+}

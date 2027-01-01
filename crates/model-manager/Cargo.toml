@@ -1,0 +1,16 @@
+[package]
+name = "model-manager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "AvaFlow model catalog, resumable downloads, SHA-256 verification, local import, proxy/mirror support"
+
+[dependencies]
+tokio = { workspace = true, features = ["macros"] }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+thiserror = { workspace = true }
+log = { workspace = true }

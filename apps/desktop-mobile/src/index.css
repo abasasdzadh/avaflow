@@ -1,0 +1,8 @@
+@import "@avaflow/ui/styles/base.css";
+
+/* App-level layout tokens */
+#root {
+  height: 100dvh;
+  display: flex;
+  overflow: hidden;
+}
