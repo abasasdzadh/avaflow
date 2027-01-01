@@ -179,7 +179,7 @@ jobs:
           # exist now). file_picker's flutter_plugin_android_lifecycle requires
           # AAR metadata compiled against SDK 36.
           grep -rl "compileSdk" ~/.pub-cache/hosted/pub.dev/*/android/build.gradle 2>/dev/null | while read -r f; do
-            sed -i "s/compileSdk = 3[0-5]/compileSdk = 36/; s/compileSdkVersion 3[0-5]/compileSdkVersion 36/; s/compileSdk = flutter.compileSdkVersion/compileSdk = 36/; s/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/" "$f"
+            sed -i "s/compileSdk = 3[0-5]/compileSdk = 36/; s/compileSdkVersion 3[0-5]/compileSdkVersion 36/; s/compileSdk 3[0-5]$/compileSdk 36/; s/compileSdk = flutter.compileSdkVersion/compileSdk = 36/; s/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/" "$f"
           done
           if [ -f /tmp/avaflow-release.jks ]; then
             flutter build apk --release --target-platform android-arm64,android-x64
