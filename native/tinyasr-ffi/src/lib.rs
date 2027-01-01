@@ -14,6 +14,13 @@
 //!
 //! Strings: every `*_json`/`*_text` function takes `(buf, cap)` and returns
 //! the number of bytes written, or the negative needed capacity on truncation.
+//!
+//! Safety: the exported functions dereference raw pointers passed from Dart;
+//! callers must respect the per-function contracts (ownership + lifetime).
+//! Clippy's blanket "should be unsafe fn" is intentionally allowed because
+//! every binding is documented and the Dart side wraps each call.
+
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use std::ffi::c_char;
 use std::sync::Mutex;
@@ -63,6 +70,20 @@ pub struct Engine {
     models: tinyasr::Models,
     languages: Vec<String>,
     lid: Option<std::sync::Arc<tinyasr::lid::Model>>,
+}
+
+/// JSON events drained by the Dart side.
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum Event {
+    #[serde(rename_all = "camelCase")]
+    Partial { text: String },
+    #[serde(rename_all = "camelCase")]
+    Finalized { words: Vec<WordDto> },
+    #[serde(rename_all = "camelCase")]
+    LanguageChanged { language: String },
+    #[serde(rename = "endOfTurn")]
+    EndOfTurn,
 }
 
 #[derive(Serialize)]
@@ -364,18 +385,6 @@ pub extern "C" fn avaflow_session_new(
 
 impl Session {
     fn map_events(&mut self, events: &[tinyasr::Event]) {
-        #[derive(Serialize)]
-        #[serde(tag = "type", rename_all = "camelCase")]
-        enum Ev {
-            #[serde(rename_all = "camelCase")]
-            Partial { text: String },
-            #[serde(rename_all = "camelCase")]
-            Finalized { words: Vec<WordDto> },
-            #[serde(rename_all = "camelCase")]
-            LanguageChanged { language: String },
-            #[serde(rename = "endOfTurn")]
-            EndOfTurn,
-        }
         for ev in events {
             match ev {
                 tinyasr::Event::Commit(ws) => {
@@ -391,7 +400,7 @@ impl Session {
                         })
                         .collect();
                     self.events.push(
-                        serde_json::to_string(&Ev::Finalized { words: dto }).unwrap_or_default(),
+                        serde_json::to_string(&Event::Finalized { words: dto }).unwrap_or_default(),
                     );
                 }
                 tinyasr::Event::Replace(ws) => {
@@ -407,7 +416,7 @@ impl Session {
                         })
                         .collect();
                     self.events.push(
-                        serde_json::to_string(&Ev::Finalized { words: dto }).unwrap_or_default(),
+                        serde_json::to_string(&Event::Finalized { words: dto }).unwrap_or_default(),
                     );
                 }
                 tinyasr::Event::Partial { open, tail } => {
@@ -419,13 +428,14 @@ impl Session {
                         text.push_str(&w.text);
                     }
                     if !text.is_empty() {
-                        self.events
-                            .push(serde_json::to_string(&Ev::Partial { text }).unwrap_or_default());
+                        self.events.push(
+                            serde_json::to_string(&Event::Partial { text }).unwrap_or_default(),
+                        );
                     }
                 }
                 tinyasr::Event::Eou { .. } => {
                     self.events
-                        .push(serde_json::to_string(&Ev::EndOfTurn).unwrap_or_default());
+                        .push(serde_json::to_string(&Event::EndOfTurn).unwrap_or_default());
                 }
             }
         }
@@ -482,8 +492,10 @@ pub extern "C" fn avaflow_session_push(session: *mut Session, pcm: *const f32, l
             Ok(session) => {
                 s.lang_hint = Some(detected.0.clone());
                 s.events.push(
-                    serde_json::json!({ "type": "languageChanged", "language": detected.0 })
-                        .to_string(),
+                    serde_json::to_string(&Event::LanguageChanged {
+                        language: detected.0.clone(),
+                    })
+                    .unwrap_or_default(),
                 );
                 s.inner = session;
                 s.detect = None;
@@ -908,20 +920,20 @@ fn resample_16k(input: &[f32], from_rate: u32) -> Result<Vec<f32>, String> {
             .map_err(|e| e.to_string())?;
     let expected = ((input.len() as f64) * TARGET as f64 / from_rate as f64).round() as usize;
     let mut out = Vec::with_capacity(expected + 64);
-    let mut pos = 0usize;
-    while pos + chunk <= input.len() {
-        let frames = &input[pos..pos + chunk];
+    for chunk_frames in input.chunks(chunk) {
+        if chunk_frames.len() < chunk {
+            break; // handled by process_partial below
+        }
         let mut out_buf: Vec<Vec<f32>> = resampler.output_buffer_allocate(true);
         let (_in_used, out_frames) = resampler
-            .process_into_buffer(&[frames], &mut out_buf, None)
+            .process_into_buffer(&[chunk_frames], &mut out_buf, None)
             .map_err(|e| e.to_string())?;
         if let Some(ch) = out_buf.first() {
             out.extend_from_slice(&ch[..out_frames]);
         }
-        pos += chunk;
     }
-    if pos < input.len() {
-        let rem = input[pos..].to_vec();
+    if input.len() % chunk != 0 {
+        let rem = input[(input.len() / chunk) * chunk..].to_vec();
         let out_buf = resampler
             .process_partial(Some(&[rem]), None)
             .map_err(|e| e.to_string())?;
