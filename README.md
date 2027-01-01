@@ -27,6 +27,8 @@ AvaFlow turns speech into text **entirely on your device** — no cloud, no acco
 
 Engine: [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) (Apache-2.0, pinned `≥ ded454f` + latest Zapformer streaming fixes).
 
+> **مستندات فارسی (RTL): [README.fa.md](README.fa.md)**
+
 ## Status
 
 🚧 **v0.1.0 under active development** — see the phases below. Current state:
