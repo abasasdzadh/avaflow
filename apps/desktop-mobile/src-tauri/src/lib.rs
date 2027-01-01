@@ -18,6 +18,8 @@ use tauri::{
     Emitter, WebviewWindowBuilder, WindowEvent,
 };
 
+// Mobile builds (Android/iOS) load this library and call the generated
+// JNI/C entry point; desktop uses main.rs.
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -72,6 +74,10 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running AvaFlow");
 }
+
+// Generate the mobile entry point (JNI symbol the Android runtime loads).
+#[cfg(mobile)]
+tauri::mobile_entry_point!(run);
 
 /// Desktop-only: tray menu + global hotkeys.
 #[cfg(desktop)]
