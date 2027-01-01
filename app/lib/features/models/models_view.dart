@@ -115,7 +115,7 @@ class _ModelsViewState extends State<ModelsView> {
   }
 
   Future<void> _importOffline(Pack pack) async {
-    final result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ["tzf", "gz", "onnx", "bin", "tpar"],
     );
