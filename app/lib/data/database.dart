@@ -43,12 +43,13 @@ class AvaDatabase extends _$AvaDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) async {
-          await m.createAll();
-          await customStatement(
-              "CREATE VIRTUAL TABLE IF NOT EXISTS history_fts USING fts5("
-              "body, content='history', content_rowid='id', tokenize='unicode61')");
-          await customStatement("""
+    onCreate: (m) async {
+      await m.createAll();
+      await customStatement(
+        "CREATE VIRTUAL TABLE IF NOT EXISTS history_fts USING fts5("
+        "body, content='history', content_rowid='id', tokenize='unicode61')",
+      );
+      await customStatement("""
             CREATE TRIGGER IF NOT EXISTS history_ai AFTER INSERT ON history BEGIN
               INSERT INTO history_fts(rowid, body) VALUES (new.id, new.body);
             END;
@@ -61,8 +62,8 @@ class AvaDatabase extends _$AvaDatabase {
                 VALUES ('delete', old.id, old.body);
               INSERT INTO history_fts(rowid, body) VALUES (new.id, new.body);
             END;""");
-        },
-      );
+    },
+  );
 
   // ── history ─────────────────────────────────────────────────────────
 
@@ -75,14 +76,16 @@ class AvaDatabase extends _$AvaDatabase {
     String source = "dictation",
   }) async {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    return into(history).insert(HistoryCompanion.insert(
-      body: text,
-      language: Value(language),
-      packId: Value(packId),
-      durationS: Value(durationS),
-      createdAt: now,
-      source: Value(source),
-    ));
+    return into(history).insert(
+      HistoryCompanion.insert(
+        body: text,
+        language: Value(language),
+        packId: Value(packId),
+        durationS: Value(durationS),
+        createdAt: now,
+        source: Value(source),
+      ),
+    );
   }
 
   /// Newest-first list.
@@ -109,15 +112,17 @@ class AvaDatabase extends _$AvaDatabase {
       readsFrom: {history},
     ).get();
     return rows
-        .map((r) => HistoryData(
-              id: r.read<int>("id"),
-              body: r.read<String>("body"),
-              language: r.readNullable<String>("language"),
-              packId: r.readNullable<String>("pack_id"),
-              durationS: r.read<double>("duration_s"),
-              createdAt: r.read<int>("created_at"),
-              source: r.read<String>("source"),
-            ))
+        .map(
+          (r) => HistoryData(
+            id: r.read<int>("id"),
+            body: r.read<String>("body"),
+            language: r.readNullable<String>("language"),
+            packId: r.readNullable<String>("pack_id"),
+            durationS: r.read<double>("duration_s"),
+            createdAt: r.read<int>("created_at"),
+            source: r.read<String>("source"),
+          ),
+        )
         .toList();
   }
 
@@ -128,32 +133,30 @@ class AvaDatabase extends _$AvaDatabase {
 
   // ── settings ────────────────────────────────────────────────────────
 
-  Future<void> setSetting(String key, String value) =>
-      into(settings).insertOnConflictUpdate(SettingsCompanion.insert(
-        key: key,
-        value: value,
-      ));
+  Future<void> setSetting(String key, String value) => into(settings)
+      .insertOnConflictUpdate(SettingsCompanion.insert(key: key, value: value));
 
   Future<String?> getSetting(String key) async {
-    final rows =
-        await (select(settings)..where((s) => s.key.equals(key))).get();
+    final rows = await (select(
+      settings,
+    )..where((s) => s.key.equals(key))).get();
     return rows.isEmpty ? null : rows.first.value;
   }
 
   // ── hotwords ────────────────────────────────────────────────────────
 
-  Future<int> addHotword(String phrase, {double weight = 1.0}) =>
-      into(hotwords).insertOnConflictUpdate(HotwordsCompanion.insert(
-        phrase: phrase,
-        weight: Value(weight),
-      ));
+  Future<int> addHotword(String phrase, {double weight = 1.0}) => into(hotwords)
+      .insertOnConflictUpdate(
+        HotwordsCompanion.insert(phrase: phrase, weight: Value(weight)),
+      );
 
-  Future<List<HotwordsData>> listHotwords() =>
+  Future<List<Hotword>> listHotwords() =>
       (select(hotwords)..orderBy([(h) => OrderingTerm.asc(h.phrase)])).get();
 
   Future<List<String>> enabledHotwords() async {
-    final rows =
-        await (select(hotwords)..where((h) => h.enabled.equals(true))).get();
+    final rows = await (select(
+      hotwords,
+    )..where((h) => h.enabled.equals(true))).get();
     return rows.map((r) => r.phrase).toList();
   }
 
@@ -161,16 +164,19 @@ class AvaDatabase extends _$AvaDatabase {
       (delete(hotwords)..where((h) => h.id.equals(id))).go();
 
   Future<int> toggleHotword(int id, bool enabled) =>
-      (update(hotwords)..where((h) => h.id.equals(id)))
-          .write(HotwordsCompanion(enabled: Value(enabled)));
+      (update(hotwords)..where((h) => h.id.equals(id))).write(
+        HotwordsCompanion(enabled: Value(enabled)),
+      );
 }
 
 DatabaseConnection _open() {
-  return DatabaseConnection.delayed(Future(() async {
-    final support = await getApplicationSupportDirectory();
-    final dir = Directory(p.join(support.path, "data"));
-    await dir.create(recursive: true);
-    final file = File(p.join(dir.path, "avaflow.sqlite"));
-    return DatabaseConnection(NativeDatabase.createInBackground(file));
-  }));
+  return DatabaseConnection.delayed(
+    Future(() async {
+      final support = await getApplicationSupportDirectory();
+      final dir = Directory(p.join(support.path, "data"));
+      await dir.create(recursive: true);
+      final file = File(p.join(dir.path, "avaflow.sqlite"));
+      return DatabaseConnection(NativeDatabase.createInBackground(file));
+    }),
+  );
 }

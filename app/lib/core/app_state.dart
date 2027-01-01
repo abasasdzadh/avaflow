@@ -1,13 +1,15 @@
-//! Global app state (theme, accent, language, speech settings) backed by
-//! SharedPreferences, exposed via InheritedWidget.
+//! Global app settings controller — SharedPreferences-backed, ChangeNotifier.
 
 import "package:flutter/material.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
 import "theme.dart";
+import "../services/post_process/post_process.dart" show SpokenPunct;
+
+enum SpeechPreset { faEn, en, auto }
 
 class AppSettings {
-  AppSettings({
+  const AppSettings({
     required this.themeMode,
     required this.accent,
     required this.locale,
@@ -37,19 +39,17 @@ class AppSettings {
 
   /// The engine language hint (null = tinylid auto-detect).
   String? engineLanguage() => switch (preset) {
-        SpeechPreset.faEn => "fa",
-        SpeechPreset.en => "en",
-        SpeechPreset.auto => null,
-      };
+    SpeechPreset.faEn => "fa",
+    SpeechPreset.en => "en",
+    SpeechPreset.auto => null,
+  };
 }
 
-enum SpeechPreset { faEn, en, auto }
-
-/// Mutable controller — views call methods, then notify.
+/// Mutable controller — views call [update], then the notifier fires.
 class AppSettingsController extends ChangeNotifier {
   AppSettingsController._(this._settings, this._prefs);
 
-  final AppSettings _settings;
+  AppSettings _settings;
   final SharedPreferences _prefs;
 
   AppSettings get settings => _settings;
@@ -57,7 +57,10 @@ class AppSettingsController extends ChangeNotifier {
   static Future<AppSettingsController> load() async {
     final prefs = await SharedPreferences.getInstance();
     final settings = AppSettings(
-      themeMode: ThemeModeName.values[prefs.getInt("themeMode") ?? 0],
+      themeMode:
+          ThemeModeName.values[(prefs.getInt("themeMode") ??
+                  ThemeModeName.dark.index)
+              .clamp(0, ThemeModeName.values.length - 1)],
       accent: AccentName.values[(prefs.getInt("accent") ?? 0).clamp(0, 2)],
       locale: Locale(prefs.getString("locale") ?? "en"),
       preset: SpeechPreset.values[(prefs.getInt("preset") ?? 0).clamp(0, 2)],
@@ -89,22 +92,27 @@ class AppSettingsController extends ChangeNotifier {
     String? mirror,
   }) async {
     final s = _settings;
-    Future<void> set(String key, Object value) => _prefs.set(key, value);
+    Future<void> set(String key, Object value) =>
+        _prefs.setString(key, "$value");
+    Future<void> setInt(String key, int value) => _prefs.setInt(key, value);
+    Future<void> setBool(String key, bool value) => _prefs.setBool(key, value);
 
     if (themeMode != null && themeMode != s.themeMode) {
-      await set("themeMode", themeMode.index);
+      await setInt("themeMode", themeMode.index);
     }
-    if (accent != null && accent != s.accent) await set("accent", accent.index);
+    if (accent != null && accent != s.accent)
+      await setInt("accent", accent.index);
     if (locale != null && locale != s.locale) {
       await set("locale", locale.languageCode);
     }
-    if (preset != null && preset != s.preset) await set("preset", preset.index);
+    if (preset != null && preset != s.preset)
+      await setInt("preset", preset.index);
     if (activePackId != null) await set("activePackId", activePackId);
-    if (persianChars != null) await set("persianChars", persianChars);
-    if (zwnj != null) await set("zwnj", zwnj);
-    if (persianDigits != null) await set("persianDigits", persianDigits);
-    if (spokenPunct != null) await set("spokenPunct", spokenPunct.index);
-    if (incognito != null) await set("incognito", incognito);
+    if (persianChars != null) await setBool("persianChars", persianChars);
+    if (zwnj != null) await setBool("zwnj", zwnj);
+    if (persianDigits != null) await setBool("persianDigits", persianDigits);
+    if (spokenPunct != null) await setInt("spokenPunct", spokenPunct.index);
+    if (incognito != null) await setBool("incognito", incognito);
     if (proxy != null) await set("proxy", proxy);
     if (mirror != null) await set("mirror", mirror);
 
