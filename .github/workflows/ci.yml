@@ -46,10 +46,17 @@ jobs:
           python-version: "3.12"
       - name: Validate catalog
         run: python3 scripts/validate_catalog.py
-      - name: Regenerate (idempotence check)
+      - name: Regenerate (idempotence check, ignoring timestamp)
         run: |
+          cp catalog/models.json /tmp/catalog-committed.json
           python3 catalog/generate_catalog.py
-          git diff --exit-code -- catalog/models.json || (echo "::error::catalog/models.json is stale — run catalog/generate_catalog.py and commit" && exit 1)
+          python3 - <<'PYEOF'
+          import json
+          a = json.load(open("/tmp/catalog-committed.json"))
+          b = json.load(open("catalog/models.json"))
+          a.pop("generated_at"); b.pop("generated_at")
+          raise SystemExit(0 if a == b else 1)
+          PYEOF
 
   web:
     name: JS — lint, typecheck, test, build (pnpm)
@@ -57,8 +64,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          version: 12
       - uses: actions/setup-node@v4
         with:
           node-version: 22
