@@ -28,7 +28,7 @@ dependencies:
   sqlite3_flutter_libs: ^0.5.26
 
   # mic capture (16 kHz mono PCM stream)
-  record: ^5.2.0
+  record: 5.1.2
 
   # update checker
   package_info_plus: ^8.0.0

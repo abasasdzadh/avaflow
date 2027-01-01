@@ -163,7 +163,7 @@ jobs:
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/avaflow-release.jks
             echo "signing=release" >> $GITHUB_OUTPUT
-            cat > android/key.properties <<EOF
+            cat > app/android/key.properties <<EOF
           storeFile=/tmp/avaflow-release.jks
           storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
