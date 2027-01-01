@@ -6,6 +6,8 @@
 //! Symphonia decode, Rubato resample to 16 kHz mono f32).
 
 /// Opaque engine handle (tinyasr Models + optional paragrapher + tinylid).
+/// Phase 2 wires the real load/session API.
+#[allow(dead_code)]
 pub struct Engine {
     inner: tinyasr::Models,
 }
