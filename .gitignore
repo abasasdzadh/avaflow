@@ -12,7 +12,7 @@ keystore.properties
 !.env.example
 
 # ── ASR models — downloaded at runtime, never in the repo ─────────────
-models/
+/models/
 *.tzf
 *.tzf.gz
 *.onnx
