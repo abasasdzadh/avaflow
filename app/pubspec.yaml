@@ -25,7 +25,7 @@ dependencies:
 
   # local history (SQLite + FTS5)
   drift: ^2.22.0
-  sqlite3_flutter_libs: ^0.5.26
+  sqlite3_flutter_libs: ^0.6.0+eol
 
   # mic capture (16 kHz mono PCM stream) — locked set compatible with Flutter 3.50
   record: 5.1.2
