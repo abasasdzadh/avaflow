@@ -41,7 +41,7 @@ pub fn start(
 ) -> Result<(), String> {
     // refuse double-start
     {
-        let mut guard = state.dictate.lock().map_err(|e| e.to_string())?;
+        let guard = state.dictate.lock().map_err(|e| e.to_string())?;
         if guard.is_some() {
             return Err("dictation already active".into());
         }
@@ -150,7 +150,9 @@ pub fn start(
         }
     });
 
-    *state.dictate.lock().map_err(|e| e.to_string())? = Some(DictationHandle { tx, thread: Some(thread) });
+    // store the handle (drop the stale lock first)
+    let mut guard = state.dictate.lock().map_err(|e| e.to_string())?;
+    *guard = Some(DictationHandle { tx, thread: Some(thread) });
     Ok(())
 }
 

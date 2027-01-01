@@ -1,3 +1,7 @@
+# Standalone workspace: the monorepo root workspace does not include this
+# Tauri shell (its gtk/winit deps only build on full desktop toolchains).
+[workspace]
+
 [package]
 name = "avaflow"
 version = "0.1.0"
