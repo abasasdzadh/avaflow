@@ -95,13 +95,8 @@ impl MicStream {
             .play()
             .map_err(|e| AudioError::Capture(e.to_string()))?;
 
-        Ok((
-            Self {
-                stream,
-                _shared: sink,
-            },
-            rx,
-        ))
+        drop(sink);
+        Ok((Self { stream }, rx))
     }
 }
 
@@ -109,8 +104,10 @@ impl MicStream {
 pub fn list_input_devices() -> Vec<String> {
     let mut out = Vec::new();
     if let Ok(devices) = cpal::default_host().input_devices() {
-        for name in devices.flatten().filter_map(|d| d.name().ok()) {
-            out.push(name);
+        for device in devices {
+            if let Ok(name) = device.name() {
+                out.push(name);
+            }
         }
     }
     out
