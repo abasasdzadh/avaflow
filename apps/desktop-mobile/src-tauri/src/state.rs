@@ -15,19 +15,14 @@ pub struct AppState {
     pub catalog: Mutex<Option<Catalog>>,
     /// Loaded engine (None until a pack is activated).
     pub engine: Mutex<Option<EngineHandle>>,
-    /// Live dictation session control (Phase 4 wires hotkeys/capsule).
-    pub dictate: Mutex<Option<DictateControl>>,
+    /// Live dictation session control.
+    pub dictate: Mutex<Option<crate::dictation::DictationHandle>>,
 }
 
 /// A loaded engine + its pack id.
 pub struct EngineHandle {
     pub pack_id: String,
     pub engine: std::sync::Arc<tinyasr_adapter::TinyAsrEngine>,
-}
-
-/// Placeholder control channel for the dictation thread (Phase 4).
-pub struct DictateControl {
-    pub stop: tokio::sync::mpsc::UnboundedSender<()>,
 }
 
 impl AppState {

@@ -2,8 +2,9 @@
 
 use std::path::PathBuf;
 
+use post_process::{NormalizeOptions, SpokenPunctuation};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::state::AppState;
 use asr_core::AsrEngine;
@@ -57,7 +58,11 @@ fn kind_name(kind: PackKind) -> &'static str {
     }
 }
 
-fn to_pack_info(catalog: &model_manager::Catalog, pack: &model_manager::Pack, installed_ids: &[String]) -> PackInfo {
+fn to_pack_info(
+    catalog: &model_manager::Catalog,
+    pack: &model_manager::Pack,
+    installed_ids: &[String],
+) -> PackInfo {
     PackInfo {
         id: pack.id.clone(),
         kind: kind_name(pack.kind).to_owned(),
@@ -73,7 +78,10 @@ fn to_pack_info(catalog: &model_manager::Catalog, pack: &model_manager::Pack, in
         optional: pack.optional,
         recommended: pack.recommended,
         tier: pack.tier.clone(),
-        notes: Notes { en: pack.notes.en.clone(), fa: pack.notes.fa.clone() },
+        notes: Notes {
+            en: pack.notes.en.clone(),
+            fa: pack.notes.fa.clone(),
+        },
         installed: installed_ids.iter().any(|i| i == &pack.id),
     }
 }
@@ -96,9 +104,11 @@ pub fn catalog_list(state: State<'_, AppState>) -> Result<CatalogSummary, String
 
 #[tauri::command]
 pub async fn catalog_refresh(state: State<'_, AppState>) -> Result<CatalogSummary, String> {
-    let catalog = model_manager::Catalog::refresh("https://raw.githubusercontent.com/abasasdzadh/avaflow/main/catalog/models.json")
-        .await
-        .or_else(|_| model_manager::Catalog::bundled().map_err(|e| e.to_string()))?;
+    let catalog = model_manager::Catalog::refresh(
+        "https://raw.githubusercontent.com/abasasdzadh/avaflow/main/catalog/models.json",
+    )
+    .await
+    .or_else(|_| model_manager::Catalog::bundled().map_err(|e| e.to_string()))?;
     catalog.validate().map_err(|e| e.to_string())?;
     state.set_catalog(catalog.clone())?;
     let registry = Registry::load(&state.models_dir).map_err(|e| e.to_string())?;
@@ -115,7 +125,11 @@ pub async fn catalog_refresh(state: State<'_, AppState>) -> Result<CatalogSummar
 }
 
 #[tauri::command]
-pub async fn model_download(app: AppHandle, state: State<'_, AppState>, pack_id: String) -> Result<(), String> {
+pub async fn model_download(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    pack_id: String,
+) -> Result<(), String> {
     let catalog = state.catalog()?;
     let pack = catalog
         .pack(&pack_id)
@@ -146,7 +160,9 @@ pub async fn model_download(app: AppHandle, state: State<'_, AppState>, pack_id:
 
     // run on a worker thread, emitting progress events
     let result = tokio::task::spawn_blocking(move || {
-        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| e.to_string())?;
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()?;
         rt.block_on(async {
             downloader
                 .download(&pack.url, &models_dir, Some(&expected), |p| {
@@ -181,14 +197,14 @@ pub async fn model_download(app: AppHandle, state: State<'_, AppState>, pack_id:
             });
             registry.save(&models_dir2).map_err(|e| e.to_string())?;
             let _ = app.emit(
-                format!("model-progress:{pack_id}"),
+                &format!("model-progress:{pack_id}"),
                 serde_json::json!({ "packId": pack_id, "downloadedBytes": 1, "totalBytes": 1, "done": true }),
             );
             Ok(())
         }
         Err(e) => {
             let _ = app.emit(
-                format!("model-progress:{pack_id}"),
+                &format!("model-progress:{pack_id}"),
                 serde_json::json!({ "packId": pack_id, "downloadedBytes": 0, "totalBytes": 0, "done": true, "error": e.to_string() }),
             );
             Err(e.to_string())
@@ -200,9 +216,8 @@ pub async fn model_download(app: AppHandle, state: State<'_, AppState>, pack_id:
 pub fn model_delete(state: State<'_, AppState>, pack_id: String) -> Result<(), String> {
     let mut registry = state.registry()?;
     if let Some(path) = registry.path_of(&state.models_dir, &pack_id) {
-        std::fs::remove_file(path).ok();
-        // also remove any stale .part file
         let part: PathBuf = path.with_extension("part");
+        std::fs::remove_file(&path).ok();
         std::fs::remove_file(part).ok();
     }
     registry.remove(&pack_id);
@@ -225,7 +240,11 @@ pub fn model_verify(state: State<'_, AppState>, pack_id: String) -> Result<bool,
 /// Local offline import: pick a file on disk matching a catalog entry
 /// (verified by SHA-256) or register an unknown pack as-is.
 #[tauri::command]
-pub fn model_import_local(app: AppHandle, state: State<'_, AppState>, pack_id: String) -> Result<serde_json::Value, String> {
+pub fn model_import_local(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    pack_id: String,
+) -> Result<serde_json::Value, String> {
     let catalog = state.catalog()?;
     let entry = catalog.pack(&pack_id);
     // The front end passes the picked file through a dialog; here we look for
@@ -237,7 +256,9 @@ pub fn model_import_local(app: AppHandle, state: State<'_, AppState>, pack_id: S
 
     // simple import: look for the catalog filename in Downloads / home
     let candidates = [
-        dirs_home().join("Downloads").join(file.clone().unwrap_or_default()),
+        dirs_home()
+            .join("Downloads")
+            .join(file.clone().unwrap_or_default()),
         dirs_home().join(file.clone().unwrap_or_default()),
     ];
     let src = candidates
@@ -245,8 +266,9 @@ pub fn model_import_local(app: AppHandle, state: State<'_, AppState>, pack_id: S
         .find(|c| c.exists())
         .ok_or_else(|| format!("place the file at {}", candidates[0].display()))?;
 
-    let (dest, actual) = model_manager::local_import::import(src, &state.models_dir, sha.as_deref())
-        .map_err(|e| e.to_string())?;
+    let (dest, actual) =
+        model_manager::local_import::import(src, &state.models_dir, sha.as_deref())
+            .map_err(|e| e.to_string())?;
     let mut registry = state.registry()?;
     registry.add(model_manager::registry::InstalledPack {
         id: pack_id.clone(),
@@ -258,12 +280,16 @@ pub fn model_import_local(app: AppHandle, state: State<'_, AppState>, pack_id: S
             .map(|d| d.as_secs())
             .unwrap_or(0),
     });
-    registry.save(&state.models_dir).map_err(|e| e.to_string())?;
+    registry
+        .save(&state.models_dir)
+        .map_err(|e| e.to_string())?;
     Ok(serde_json::json!({ "ok": true, "sha256": actual }))
 }
 
 fn dirs_home() -> PathBuf {
-    std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("."))
+    std::env::var("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("."))
 }
 
 // ── transcription (file mode) ─────────────────────────────────────────
@@ -295,12 +321,30 @@ pub struct SegmentDto {
 fn to_dto(t: &asr_core::Transcript) -> TranscriptDto {
     TranscriptDto {
         language: t.language.clone(),
-        words: t.words.iter().map(|w| WordDto { text: w.text.clone(), start: w.start, end: w.end, join: w.join }).collect(),
+        words: t
+            .words
+            .iter()
+            .map(|w| WordDto {
+                text: w.text.clone(),
+                start: w.start,
+                end: w.end,
+                join: w.join,
+            })
+            .collect(),
         segments: t
             .segments
             .iter()
             .map(|s| SegmentDto {
-                words: s.words.iter().map(|w| WordDto { text: w.text.clone(), start: w.start, end: w.end, join: w.join }).collect(),
+                words: s
+                    .words
+                    .iter()
+                    .map(|w| WordDto {
+                        text: w.text.clone(),
+                        start: w.start,
+                        end: w.end,
+                        join: w.join,
+                    })
+                    .collect(),
                 punctuated: s.punctuated,
             })
             .collect(),
@@ -376,7 +420,12 @@ pub struct HistoryItem {
 }
 
 #[tauri::command]
-pub fn history_list(state: State<'_, AppState>, search: Option<String>, limit: Option<u32>, offset: Option<u32>) -> Result<Vec<HistoryItem>, String> {
+pub fn history_list(
+    state: State<'_, AppState>,
+    search: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<Vec<HistoryItem>, String> {
     let db = state.db()?;
     let q = storage::history::HistoryQuery {
         search,
@@ -401,7 +450,14 @@ pub fn history_list(state: State<'_, AppState>, search: Option<String>, limit: O
 }
 
 #[tauri::command]
-pub fn history_add(state: State<'_, AppState>, text: String, language: Option<String>, pack_id: Option<String>, duration_s: f32, source: String) -> Result<Option<i64>, String> {
+pub fn history_add(
+    state: State<'_, AppState>,
+    text: String,
+    language: Option<String>,
+    pack_id: Option<String>,
+    duration_s: f32,
+    source: String,
+) -> Result<Option<i64>, String> {
     // incognito comes from settings; the UI also passes privacy separately
     let db = state.db()?;
     let incognito = db
@@ -411,9 +467,20 @@ pub fn history_add(state: State<'_, AppState>, text: String, language: Option<St
         .flatten()
         .map(|v| v == "1")
         .unwrap_or(false);
-    let privacy = if incognito { PrivacyMode::Incognito } else { PrivacyMode::Private };
+    let privacy = if incognito {
+        PrivacyMode::Incognito
+    } else {
+        PrivacyMode::Private
+    };
     db.history()
-        .add(&text, language.as_deref(), pack_id.as_deref(), duration_s, &source, privacy)
+        .add(
+            &text,
+            language.as_deref(),
+            pack_id.as_deref(),
+            duration_s,
+            &source,
+            privacy,
+        )
         .map_err(|e| e.to_string())
 }
 
@@ -430,23 +497,41 @@ pub fn history_clear(state: State<'_, AppState>) -> Result<(), String> {
 // ── hotwords ──────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub fn hotwords_list(state: State<'_, AppState>) -> Result<Vec<storage::settings::Hotword>, String> {
-    state.db()?.settings().list_hotwords().map_err(|e| e.to_string())
+pub fn hotwords_list(
+    state: State<'_, AppState>,
+) -> Result<Vec<storage::settings::Hotword>, String> {
+    state
+        .db()?
+        .settings()
+        .list_hotwords()
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn hotword_add(state: State<'_, AppState>, phrase: String, weight: f32) -> Result<i64, String> {
-    state.db()?.settings().add_hotword(&phrase, weight).map_err(|e| e.to_string())
+    state
+        .db()?
+        .settings()
+        .add_hotword(&phrase, weight)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn hotword_delete(state: State<'_, AppState>, id: i64) -> Result<bool, String> {
-    state.db()?.settings().delete_hotword(id).map_err(|e| e.to_string())
+    state
+        .db()?
+        .settings()
+        .delete_hotword(id)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn hotword_toggle(state: State<'_, AppState>, id: i64, enabled: bool) -> Result<bool, String> {
-    state.db()?.settings().set_hotword_enabled(id, enabled).map_err(|e| e.to_string())
+    state
+        .db()?
+        .settings()
+        .set_hotword_enabled(id, enabled)
+        .map_err(|e| e.to_string())
 }
 
 // ── dictation (live, system-wide) ─────────────────────────────────────
@@ -473,8 +558,11 @@ pub fn dictate_start(
         .map(|v| v == "1")
         .unwrap_or(false);
 
-    // show the floating capsule while dictating
+    // show the floating capsule while dictating (desktop only)
+    #[cfg(desktop)]
     let _ = crate::create_capsule(&app);
+    #[cfg(not(desktop))]
+    let _ = &app;
 
     crate::dictation::start(
         app,
@@ -483,7 +571,11 @@ pub fn dictate_start(
         language,
         beam.unwrap_or(4),
         hotwords.unwrap_or_default(),
-        if paste.unwrap_or(true) { Some("clipboard-paste".into()) } else { None },
+        if paste.unwrap_or(true) {
+            Some("clipboard-paste".into())
+        } else {
+            None
+        },
         incognito,
     )
 }
@@ -503,24 +595,29 @@ pub fn dictate_cancel(state: State<'_, AppState>) -> Result<(), String> {
 /// Escape key while dictating → cancel silently.
 #[tauri::command]
 pub fn show_capsule(app: AppHandle) -> Result<(), String> {
-    crate::create_capsule(&app)
+    #[cfg(desktop)]
+    {
+        crate::create_capsule(&app)
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = &app;
+        Ok(())
+    }
 }
 
 #[tauri::command]
 pub fn hide_capsule(app: AppHandle) -> Result<(), String> {
-    if let Some(win) = app.get_webview_window("capsule") {
-        win.close().map_err(|e| e.to_string())?;
+    #[cfg(desktop)]
+    {
+        if let Some(win) = app.get_webview_window("capsule") {
+            win.close().map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
-    Ok(())
-}
-
-/// Forward hotkey toggles from the UI to the same logic the tray uses.
-/// The JS side listens to `hotkey-toggle-dictation` events and calls
-/// dictate_start / dictate_stop itself; this command exists for parity.
-#[tauri::command]
-pub fn dictation_hotkeys(state: State<'_, AppState>, action: String) -> Result<(), String> {
-    match action.as_str() {
-        "cancel" => crate::dictation::signal(&state, crate::dictation::Command::Cancel),
-        _ => Ok(()),
+    #[cfg(not(desktop))]
+    {
+        let _ = &app;
+        Ok(())
     }
 }

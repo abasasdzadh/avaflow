@@ -49,7 +49,10 @@ pub fn ensure_engine(
     let pack_path = registry
         .path_of(&state.models_dir, pack_id)
         .ok_or_else(|| format!("pack {pack_id} is not installed"))?;
-    let asr_bytes = decompress_maybe(std::fs::read(&pack_path).map_err(|e| e.to_string())?, &pack.file)?;
+    let asr_bytes = decompress_maybe(
+        std::fs::read(&pack_path).map_err(|e| e.to_string())?,
+        &pack.file,
+    )?;
 
     let vad = catalog
         .pack("silero_vad")
@@ -58,7 +61,10 @@ pub fn ensure_engine(
     let vad_path = registry
         .path_of(&state.models_dir, "silero_vad")
         .ok_or("silero_vad is not installed")?;
-    let vad_bytes = decompress_maybe(std::fs::read(&vad_path).map_err(|e| e.to_string())?, &vad.file)?;
+    let vad_bytes = decompress_maybe(
+        std::fs::read(&vad_path).map_err(|e| e.to_string())?,
+        &vad.file,
+    )?;
 
     let mut engine = tinyasr_adapter::TinyAsrEngine::from_bytes(pack_id, &asr_bytes, &vad_bytes)
         .map_err(|e| e.to_string())?;
@@ -90,7 +96,10 @@ pub fn ensure_engine(
     }
 
     let arc = Arc::new(engine);
-    let handle = EngineHandle { pack_id: pack_id.to_owned(), engine: arc.clone() };
+    let handle = EngineHandle {
+        pack_id: pack_id.to_owned(),
+        engine: arc.clone(),
+    };
     *state.engine.lock().map_err(|e| e.to_string())? = Some(handle);
     Ok(arc)
 }
@@ -122,7 +131,11 @@ pub fn save_history(
     incognito: bool,
 ) -> Result<Option<i64>, String> {
     let db = state.db()?;
-    let privacy = if incognito { PrivacyMode::Incognito } else { PrivacyMode::Private };
+    let privacy = if incognito {
+        PrivacyMode::Incognito
+    } else {
+        PrivacyMode::Private
+    };
     db.history()
         .add(text, language, pack_id, duration_s, source, privacy)
         .map_err(|e| e.to_string())

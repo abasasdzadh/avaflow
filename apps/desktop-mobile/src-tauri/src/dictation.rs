@@ -17,7 +17,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::state::AppState;
 
-enum Command {
+pub enum Command {
     Stop,
     Cancel,
 }
@@ -61,7 +61,10 @@ pub fn start(
         let mut session = match models.open_session(&cfg) {
             Ok(s) => s,
             Err(e) => {
-                let _ = app2.emit("dictate-event", serde_json::json!({ "type": "error", "message": e.to_string() }));
+                let _ = app2.emit(
+                    "dictate-event",
+                    serde_json::json!({ "type": "error", "message": e.to_string() }),
+                );
                 return;
             }
         };
@@ -76,7 +79,10 @@ pub fn start(
         let mut capture = match capture {
             Ok(c) => Some(c),
             Err(e) => {
-                let _ = app2.emit("dictate-event", serde_json::json!({ "type": "error", "message": e.to_string() }));
+                let _ = app2.emit(
+                    "dictate-event",
+                    serde_json::json!({ "type": "error", "message": e.to_string() }),
+                );
                 return;
             }
         };
@@ -132,27 +138,43 @@ pub fn start(
             return;
         }
 
-        let _ = app2.emit("dictate-event", serde_json::json!({ "type": "final", "text": text }));
+        let _ = app2.emit(
+            "dictate-event",
+            serde_json::json!({ "type": "final", "text": text }),
+        );
 
         // paste into the focused app (if a paste target was requested)
         if paste_target.as_deref() == Some("clipboard-paste") {
             if let Err(e) = paste_text(&text) {
                 log::warn!("paste failed: {e}; text left on clipboard");
-                let _ = app2.emit("dictate-event", serde_json::json!({ "type": "paste-fallback", "text": text }));
+                let _ = app2.emit(
+                    "dictate-event",
+                    serde_json::json!({ "type": "paste-fallback", "text": text }),
+                );
             }
         }
 
         // local history (unless incognito)
         if !incognito {
             if let Ok(db) = app2.state::<AppState>().db() {
-                let _ = db.history().add(&text, None, None, 0.0, "dictation", storage::PrivacyMode::Private);
+                let _ = db.history().add(
+                    &text,
+                    None,
+                    None,
+                    0.0,
+                    "dictation",
+                    storage::PrivacyMode::Private,
+                );
             }
         }
     });
 
     // store the handle (drop the stale lock first)
     let mut guard = state.dictate.lock().map_err(|e| e.to_string())?;
-    *guard = Some(DictationHandle { tx, thread: Some(thread) });
+    *guard = Some(DictationHandle {
+        tx,
+        thread: Some(thread),
+    });
     Ok(())
 }
 
@@ -177,16 +199,22 @@ fn rms_of(chunk: &[f32]) -> f32 {
 
 fn emit_stream_event(app: &AppHandle, ev: &StreamEvent, level: f32) {
     let payload = match ev {
-        StreamEvent::Partial { text } => serde_json::json!({ "type": "partial", "text": text, "level": level }),
+        StreamEvent::Partial { text } => {
+            serde_json::json!({ "type": "partial", "text": text, "level": level })
+        }
         StreamEvent::Finalized { words } => serde_json::json!({
             "type": "finalized",
             "words": words.iter().map(|w| serde_json::json!({
                 "text": w.text, "start": w.start, "end": w.end, "join": w.join
             })).collect::<Vec<_>>(),
         }),
-        StreamEvent::LanguageChanged { language } => serde_json::json!({ "type": "language", "language": language }),
+        StreamEvent::LanguageChanged { language } => {
+            serde_json::json!({ "type": "language", "language": language })
+        }
         StreamEvent::EndOfTurn => serde_json::json!({ "type": "endOfTurn" }),
-        StreamEvent::Warning { message } => serde_json::json!({ "type": "warning", "message": message }),
+        StreamEvent::Warning { message } => {
+            serde_json::json!({ "type": "warning", "message": message })
+        }
     };
     let _ = app.emit("dictate-event", payload);
 }
@@ -204,7 +232,8 @@ fn paste_text(text: &str) -> Result<(), String> {
         return Err("wayland detected — clipboard-only fallback".into());
     }
 
-    let mut enigo = enigo::Enigo::new(&enigo::Settings::default()).map_err(|e| e.to_string())?;
+    use enigo::{Clipboard as _, Enigo, Keyboard as _, Settings};
+    let mut enigo = Enigo::new(&Settings::default()).map_err(|e| e.to_string())?;
     // 1. save clipboard (restore afterwards — the user's data is sacred)
     let saved = enigo.text().ok();
     // 2. clipboard ← dictated text
@@ -212,16 +241,22 @@ fn paste_text(text: &str) -> Result<(), String> {
     std::thread::sleep(Duration::from_millis(80));
     // 3. paste into the focused app
     #[cfg(target_os = "macos")]
-    let paste = (enigo::Key::Meta, enigo::Key::V);
+    let paste = (enigo::Key::Meta, enigo::Key::Unicode('v'));
     #[cfg(not(target_os = "macos"))]
-    let paste = (enigo::Key::Control, enigo::Key::V);
-    enigo.key(paste.0, enigo::Direction::Press).map_err(|e| e.to_string())?;
-    enigo.key(paste.1, enigo::Direction::Click).map_err(|e| e.to_string())?;
-    enigo.key(paste.0, enigo::Direction::Release).map_err(|e| e.to_string())?;
+    let paste = (enigo::Key::Control, enigo::Key::Unicode('v'));
+    enigo
+        .key(paste.0, enigo::Direction::Press)
+        .map_err(|e| e.to_string())?;
+    enigo
+        .key(paste.1, enigo::Direction::Click)
+        .map_err(|e| e.to_string())?;
+    enigo
+        .key(paste.0, enigo::Direction::Release)
+        .map_err(|e| e.to_string())?;
     // 4. restore the user's previous clipboard content
     std::thread::sleep(Duration::from_millis(200));
     if let Some(saved) = saved {
-        enigo.set_text(&saved).ok();
+        let _ = enigo.set_text(&saved);
     }
     Ok(())
 }
