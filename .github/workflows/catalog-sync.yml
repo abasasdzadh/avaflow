@@ -1,0 +1,39 @@
+name: Catalog sync
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # weekly, Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    name: Refresh catalog from upstream
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Regenerate catalog (queries Hugging Face API)
+        run: python3 catalog/generate_catalog.py
+      - name: Validate
+        run: python3 scripts/validate_catalog.py
+      - name: Create PR if changed
+        id: pr
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: catalog-sync
+          delete-branch: true
+          title: "catalog: upstream model changes detected"
+          body: |
+            Weekly sync against `TelegramMessenger/TinyASR` metadata (Hugging Face API).
+
+            Automated update of `catalog/models.json` — hashes, sizes, and any new/removed packs.
+            Review the diff, then merge.
+          commit-message: "catalog: weekly upstream sync"
+          add-labels: catalog

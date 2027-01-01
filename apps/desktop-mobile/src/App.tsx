@@ -5,6 +5,7 @@ import { useSettings } from "./stores/settings";
 import { isTauri } from "./lib/tauri";
 import Onboarding from "./views/Onboarding";
 import Dictate from "./views/Dictate";
+import Capsule from "./views/Capsule";
 import Studio from "./views/Studio";
 import HistoryView from "./views/HistoryView";
 import ModelsView from "./views/ModelsView";
@@ -24,6 +25,17 @@ export default function App() {
   const { t } = useTranslation();
   const [view, setView] = useState<View>("dictate");
   const [hasCatalog, setHasCatalog] = useState(true);
+  const [isCapsule, setIsCapsule] = useState(false);
+
+  // the floating capsule window renders only the capsule
+  useEffect(() => {
+    void (async () => {
+      try {
+        const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+        setIsCapsule(getCurrentWebviewWindow().label === "capsule");
+      } catch { /* not in Tauri */ }
+    })();
+  }, []);
 
   const settings = useSettings();
 
@@ -43,6 +55,8 @@ export default function App() {
         .catch(() => setHasCatalog(false)),
     );
   }, []);
+
+  if (isCapsule) return <Capsule />;
 
   if (!settings.onboarded && isTauri()) {
     return <Onboarding onDone={() => settings.setOnboarded(true)} />;

@@ -57,7 +57,7 @@ export default function Dictate() {
     setState({ text: "", finalized: "", level: 0 });
   };
 
-  // Esc cancels an active session
+  // Esc (local + global hotkey) cancels an active session
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && running) void cancel();
@@ -66,22 +66,57 @@ export default function Dictate() {
     return () => window.removeEventListener("keydown", onKey);
   }, [running]);
 
-  // listen for partials from the backend
+  // global hotkeys: Ctrl+Space toggles, Esc cancels (fired from Rust)
   useEffect(() => {
-    if (!running || !isTauri()) return;
+    if (!isTauri()) return;
+    let un1: (() => void) | null = null;
+    let un2: (() => void) | null = null;
+    void (async () => {
+      const { listen } = await import("@tauri-apps/api/event");
+      un1 = await listen("hotkey-toggle-dictation", () => {
+        setRunning((r) => {
+          if (r) { void stop(); } else { void start(); }
+          return !r;
+        });
+      });
+      un2 = await listen("hotkey-cancel-dictation", () => {
+        setRunning((r) => {
+          if (r) void cancel();
+          return false;
+        });
+      });
+    })();
+    return () => { un1?.(); un2?.(); };
+    // handlers are stable across renders (state via setRunning(fn))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // listen for the backend's dictation-event stream (drives in-app UI too)
+  useEffect(() => {
+    if (!isTauri()) return;
     let un: (() => void) | null = null;
     void (async () => {
       const { listen } = await import("@tauri-apps/api/event");
-      un = await listen<{ partial?: string; finalized?: string; level?: number }>("dictate-event", (e) => {
+      un = await listen<{
+        type: string;
+        text?: string;
+        level?: number;
+        words?: { text: string; start: number; end: number; join: boolean }[];
+      }>("dictate-event", (e) => {
+        const p = e.payload;
         setState((s) => ({
-          text: e.payload.partial ?? s.text,
-          finalized: e.payload.finalized ?? s.finalized,
-          level: e.payload.level ?? s.level,
+          text: p.type === "partial" ? (p.text ?? s.text) : s.text,
+          finalized:
+            p.type === "final" ? (p.text ?? s.finalized) : s.finalized,
+          level: p.level ?? s.level,
         }));
+        if (p.type === "final" || p.type === "cancelled" || p.type === "empty") {
+          setRunning(false);
+        }
       });
     })();
     return () => { un?.(); };
-  }, [running]);
+  }, []);
 
   const lang = settings.engineLanguage();
 

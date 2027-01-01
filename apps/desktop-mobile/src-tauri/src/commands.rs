@@ -449,42 +449,78 @@ pub fn hotword_toggle(state: State<'_, AppState>, id: i64, enabled: bool) -> Res
     state.db()?.settings().set_hotword_enabled(id, enabled).map_err(|e| e.to_string())
 }
 
-// ── dictation (live) ──────────────────────────────────────────────────
-//
-// Phase 4 owns the real implementation: a dedicated thread owns the
-// tinyasr session (sessions are single-threaded by design), audio-io's
-// cpal capture feeds it, and events flow to the floating capsule + UI.
-// These commands exist now so the front end can bind against them.
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DictateStatus {
-    pub active: bool,
-    pub partial: String,
-}
+// ── dictation (live, system-wide) ─────────────────────────────────────
 
 #[tauri::command]
-pub fn dictate_start(state: State<'_, AppState>, language: Option<String>, beam: Option<usize>, hotwords: Option<Vec<String>>) -> Result<(), String> {
-    // validate the pack is ready so the UI gets a clear error early
-    let engine = crate::transcribe::ensure_engine(&state, "fa")?;
-    let cfg = asr_core::EngineConfig {
+pub fn dictate_start(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    language: Option<String>,
+    beam: Option<usize>,
+    hotwords: Option<Vec<String>>,
+    paste: Option<bool>,
+) -> Result<(), String> {
+    // active pack resolution: settings table → default fa
+    let pack_id = "fa"; // TODO(Phase 3 polish): read activePackId from settings
+    let engine = crate::transcribe::ensure_engine(&state, pack_id)?;
+
+    let incognito = state
+        .db()?
+        .settings()
+        .get("incognito")
+        .ok()
+        .flatten()
+        .map(|v| v == "1")
+        .unwrap_or(false);
+
+    // show the floating capsule while dictating
+    let _ = crate::create_capsule(&app);
+
+    crate::dictation::start(
+        app,
+        &state,
+        engine,
         language,
-        beam: beam.unwrap_or(4),
-        hotwords: hotwords.unwrap_or_default(),
-        ..Default::default()
-    };
-    drop(engine.open_session(&cfg).map_err(|e| e.to_string())?);
-    Ok(())
+        beam.unwrap_or(4),
+        hotwords.unwrap_or_default(),
+        if paste.unwrap_or(true) { Some("clipboard-paste".into()) } else { None },
+        incognito,
+    )
 }
 
 #[tauri::command]
 pub fn dictate_stop(state: State<'_, AppState>) -> Result<String, String> {
-    let _ = &state;
+    crate::dictation::signal(&state, crate::dictation::Command::Stop)?;
     Ok(String::new())
 }
 
 #[tauri::command]
 pub fn dictate_cancel(state: State<'_, AppState>) -> Result<(), String> {
-    let _ = &state;
+    crate::dictation::signal(&state, crate::dictation::Command::Cancel)?;
     Ok(())
+}
+
+/// Escape key while dictating → cancel silently.
+#[tauri::command]
+pub fn show_capsule(app: AppHandle) -> Result<(), String> {
+    crate::create_capsule(&app)
+}
+
+#[tauri::command]
+pub fn hide_capsule(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("capsule") {
+        win.close().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Forward hotkey toggles from the UI to the same logic the tray uses.
+/// The JS side listens to `hotkey-toggle-dictation` events and calls
+/// dictate_start / dictate_stop itself; this command exists for parity.
+#[tauri::command]
+pub fn dictation_hotkeys(state: State<'_, AppState>, action: String) -> Result<(), String> {
+    match action.as_str() {
+        "cancel" => crate::dictation::signal(&state, crate::dictation::Command::Cancel),
+        _ => Ok(()),
+    }
 }
