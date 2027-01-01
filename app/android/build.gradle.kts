@@ -21,14 +21,11 @@ subprojects {
 
 // Force every plugin subproject to compile against SDK 36 (file_picker's
 // flutter_plugin_android_lifecycle requires API 36 metadata checks).
+// plugins.withId fires before afterEvaluate would, and works post-evaluation.
 subprojects {
-    afterEvaluate {
-        extensions.findByName("android")?.let { ext ->
-            (ext as com.android.build.gradle.BaseExtension).apply {
-                if (compileSdkVersion != null) {
-                    compileSdkVersion(36)
-                }
-            }
+    plugins.withId("com.android.library") {
+        extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
+            compileSdk = 36
         }
     }
 }
