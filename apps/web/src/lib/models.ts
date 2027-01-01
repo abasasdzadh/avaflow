@@ -2,9 +2,15 @@
 //! repo, so catalog/models.json is available relative to the app base),
 //! streaming downloads with progress, IndexedDB caching, gzip decompress.
 
-import type { AsrModels } from "../wasm/asr_wasm.js";
+import type { AsrFileJob, AsrModels, AsrSession } from "../wasm/asr_wasm.js";
 
-type WasmModule = typeof import("../wasm/asr_wasm.js");
+/** Minimal shape of the generated wasm-bindgen module (see src/wasm/). */
+interface WasmModule {
+  AsrModels: typeof AsrModels;
+  AsrSession: typeof AsrSession;
+  AsrFileJob: typeof AsrFileJob;
+  default: (input?: unknown) => Promise<void>;
+}
 
 export interface PackEntry {
   id: string;
@@ -138,9 +144,9 @@ export async function decompressCached(entry: PackEntry): Promise<Uint8Array> {
 
 // ── model bundle assembly ─────────────────────────────────────────────
 
-let wasmInit: Promise<typeof import("../wasm/asr_wasm")> | null = null;
+let wasmInit: Promise<WasmModule> | null = null;
 
-export function loadWasm(): Promise<typeof import("../wasm/asr_wasm")> {
+export function loadWasm(): Promise<WasmModule> {
   wasmInit ??= import("../wasm/asr_wasm");
   return wasmInit;
 }
