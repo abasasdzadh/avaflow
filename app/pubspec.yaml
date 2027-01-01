@@ -23,14 +23,22 @@ dependencies:
   # model manager + integrity
   crypto: ^3.0.6
 
-  # local history (Phase 2 wires the schema)
+  # local history (SQLite + FTS5)
   drift: ^2.22.0
   sqlite3_flutter_libs: ^0.5.26
+
+  # mic capture (16 kHz mono PCM stream)
+  record: ^5.2.0
+
+  # update checker
+  package_info_plus: ^8.0.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  drift_dev: ^2.22.0
+  build_runner: ^2.4.0
 
 flutter:
   generate: true
