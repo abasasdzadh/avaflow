@@ -115,14 +115,15 @@ class _ModelsViewState extends State<ModelsView> {
   }
 
   Future<void> _importOffline(Pack pack) async {
-    final result = await FilePicker.pickFiles(
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ["tzf", "gz", "onnx", "bin", "tpar"],
     );
-    if (result == null || result.files.single.path == null) return;
+    final pickedPath = files.isEmpty ? null : files.first.path;
+    if (pickedPath == null) return;
     try {
       final (dest, sha) = await importLocal(
-        result.files.single.path!,
+        pickedPath,
         await modelsDir(),
         pack.sha256,
       );
