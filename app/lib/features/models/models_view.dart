@@ -9,7 +9,9 @@ import "package:flutter/services.dart" show rootBundle;
 import "../../core/app_state.dart";
 import "../../core/theme.dart";
 import "../../l10n/generated/app_localizations.dart";
+
 import "../../services/model_manager/model_manager.dart";
+import "../../services/model_manager/models_dir.dart" show resolveModelsDir;
 
 String formatBytes(int bytes) {
   if (bytes <= 0) return "0 MB";
@@ -32,6 +34,7 @@ class _ModelsViewState extends State<ModelsView> {
   final Map<String, double> _progress = {};
   final Map<String, Downloader> _downloaders = {};
   String? _error;
+  bool _webOnly = false;
 
   @override
   void initState() {
@@ -39,11 +42,23 @@ class _ModelsViewState extends State<ModelsView> {
     _load();
   }
 
+  Future<Directory?> _modelsDirSafe() async {
+    final result = await resolveModelsDir();
+    if (!result.available || result.path == null) return null;
+    return Directory(result.path!);
+  }
+
   Future<void> _load() async {
     try {
       final raw = await rootBundle.loadString("assets/catalog/models.json");
       final catalog = parseCatalog(raw);
-      final registry = await Registry.load(await modelsDir());
+      final dirResult = await resolveModelsDir();
+      final registry = dirResult.available && dirResult.path != null
+          ? await Registry.load(Directory(dirResult.path!))
+          : Registry.forWeb();
+      if (!dirResult.available) {
+        _webOnly = true;
+      }
       if (!mounted) return;
       setState(() {
         _catalog = catalog;
@@ -68,9 +83,11 @@ class _ModelsViewState extends State<ModelsView> {
         ),
       );
       _downloaders[pack.id] = downloader;
+      final dirSafe = await _modelsDirSafe();
+      if (dirSafe == null) return;
       await downloader.download(
         pack.url,
-        await modelsDir(),
+        dirSafe,
         pack.sha256,
         onProgress: (p) {
           if (!mounted) return;
@@ -101,7 +118,9 @@ class _ModelsViewState extends State<ModelsView> {
   Future<void> _delete(Pack pack) async {
     _registry!.remove(pack.id);
     await _registry!.save();
-    final path = "${(await modelsDir()).path}/${pack.file}";
+    final dirOrNull = await modelsDirOrNull();
+    if (dirOrNull == null) return;
+    final path = "${dirOrNull.path}/${pack.file}";
     final f = File(path);
     if (await f.exists()) await f.delete();
     if (!mounted) return;
@@ -122,11 +141,9 @@ class _ModelsViewState extends State<ModelsView> {
     final pickedPath = files.isEmpty ? null : files.first.path;
     if (pickedPath == null) return;
     try {
-      final (dest, sha) = await importLocal(
-        pickedPath,
-        await modelsDir(),
-        pack.sha256,
-      );
+      final dirSafe2 = await _modelsDirSafe();
+      if (dirSafe2 == null) return;
+      final (dest, sha) = await importLocal(pickedPath, dirSafe2, pack.sha256);
       final name = dest.split(Platform.isWindows ? "\\" : "/").last;
       _registry!.add(
         InstalledPack(
@@ -155,6 +172,32 @@ class _ModelsViewState extends State<ModelsView> {
     if (_error != null) {
       return Center(
         child: Text(_error!, style: TextStyle(color: palette.danger)),
+      );
+    }
+    if (_webOnly && _catalog != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.cloud_off, size: 48, color: palette.textFaint),
+              const SizedBox(height: 16),
+              Text(
+                "Model downloads require the desktop or mobile app.",
+                textAlign: TextAlign.center,
+                style: TextStyle(color: palette.textSecondary, fontSize: 15),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                "The web edition can browse the catalog but the WASM engine "
+                "and IndexedDB pack cache land in Phase 6.",
+                textAlign: TextAlign.center,
+                style: TextStyle(color: palette.textFaint, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
       );
     }
     if (_catalog == null || _registry == null) {

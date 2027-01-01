@@ -6,7 +6,8 @@ import "dart:convert";
 import "dart:io";
 
 import "package:crypto/crypto.dart";
-import "package:path_provider/path_provider.dart";
+
+import "models_dir.dart" show resolveModelsDir;
 
 // ── catalog (models.json is snake_case from the Python generator) ─────
 
@@ -171,6 +172,9 @@ class Registry {
     }
     return r;
   }
+
+  /// Web-safe: empty registry with no filesystem backing.
+  factory Registry.forWeb() => Registry._(Directory("/dev/null"));
 
   Future<void> save() async {
     final f = File("${dir.path}/installed.json");
@@ -346,12 +350,16 @@ Future<(String, String)> importLocal(
   return (dest.path, actual);
 }
 
-/// App models directory (Desktop/Mobile).
-Future<Directory> modelsDir() async {
-  final support = await getApplicationSupportDirectory();
-  final d = Directory("${support.path}/models");
-  await d.create(recursive: true);
-  return d;
+/// Whether the current platform supports model file downloads (dart:io).
+const bool kModelDownloadsSupported = !bool.fromEnvironment(
+  "dart.library.js_interop",
+);
+
+/// App models directory (Desktop/Mobile). Returns null on web.
+Future<Directory?> modelsDirOrNull() async {
+  final result = await resolveModelsDir();
+  if (!result.available || result.path == null) return null;
+  return Directory(result.path!);
 }
 
 // ── small helpers ─────────────────────────────────────────────────────

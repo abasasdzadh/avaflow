@@ -70,7 +70,12 @@ class _DictateViewState extends State<DictateView> {
       setState(() => _error = "no active pack — download one in Models");
       return null;
     }
-    final dir = await modelsDir();
+    final dirOrNull = await modelsDirOrNull();
+    if (dirOrNull == null) {
+      setState(() => _error = "dictation requires the desktop/mobile app");
+      return null;
+    }
+    final dir = dirOrNull;
     final packFile = File("${dir.path}/$packId.tzf.gz");
     final vadFile = File("${dir.path}/silero_vad.onnx.gz");
     if (!mounted) return null;
