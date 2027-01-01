@@ -77,7 +77,10 @@ pub fn run() {
 
 // Generate the mobile entry point (JNI symbol the Android runtime loads).
 #[cfg(mobile)]
-tauri::mobile_entry_point!(run);
+#[tauri::mobile_entry_point]
+fn mobile_entry() {
+    run()
+}
 
 /// Desktop-only: tray menu + global hotkeys.
 #[cfg(desktop)]
