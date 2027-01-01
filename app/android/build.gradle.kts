@@ -1,3 +1,15 @@
+// AvaFlow: force plugin subprojects to compileSdk 36 — file_picker's
+// flutter_plugin_android_lifecycle requires AAR metadata compiled against
+// SDK 36. Registered BEFORE evaluationDependsOn(":app") so the hook fires
+// while each plugin subproject is still configurable.
+subprojects {
+    plugins.withId("com.android.library") {
+        extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
+            compileSdk = 36
+        }
+    }
+}
+
 allprojects {
     repositories {
         google()
@@ -19,16 +31,6 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
-// Force every plugin subproject to compile against SDK 36 (file_picker's
-// flutter_plugin_android_lifecycle requires API 36 metadata checks).
-// plugins.withId fires before afterEvaluate would, and works post-evaluation.
-subprojects {
-    plugins.withId("com.android.library") {
-        extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
-            compileSdk = 36
-        }
-    }
-}
 
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
