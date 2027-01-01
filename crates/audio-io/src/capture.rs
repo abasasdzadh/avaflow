@@ -14,8 +14,6 @@ use crate::AudioError;
 /// Live mic stream handle. Dropping it stops capture.
 pub struct MicStream {
     stream: cpal::Stream,
-    /// Guard to keep the ring-buffer alive with the stream.
-    _shared: Arc<Mutex<()>>,
 }
 
 impl MicStream {
@@ -48,6 +46,7 @@ impl MicStream {
         let sink = Arc::new(Mutex::new(on_chunk));
         let sink2 = sink.clone();
         let err_fn = move |e| eprintln!("avaflow capture error: {e}");
+        let _ = &sink;
 
         // Accumulate + convert raw device audio → 16k mono in a worker.
         let (raw_tx, raw_rx) = std::sync::mpsc::channel::<Vec<f32>>();
@@ -108,9 +107,11 @@ impl MicStream {
 
 /// List available input devices for the Settings UI.
 pub fn list_input_devices() -> Vec<String> {
-    cpal::default_host()
-        .input_devices()
-        .unwrap_or_default()
-        .filter_map(|d| d.name().ok())
-        .collect()
+    let mut out = Vec::new();
+    if let Ok(devices) = cpal::default_host().input_devices() {
+        for name in devices.flatten().filter_map(|d| d.name().ok()) {
+            out.push(name);
+        }
+    }
+    out
 }
