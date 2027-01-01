@@ -91,6 +91,10 @@ jobs:
           echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
       - name: Init Android project
         run: pnpm --filter @avaflow/desktop tauri android init
+      - name: Verbose aarch64 lib build (surface gradle-hidden errors)
+        run: |
+          cargo build --manifest-path apps/desktop-mobile/src-tauri/Cargo.toml \
+            --target aarch64-linux-android --lib --release
       - name: Decode signing keystore (or fall back to debug)
         id: keystore
         env:
