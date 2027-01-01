@@ -475,7 +475,7 @@ pub extern "C" fn avaflow_session_push(session: *mut Session, pcm: *const f32, l
             },
         )
         .map_err(|err| format!("session: {err}"))
-        .and_then(|mut session| {
+        .map(|mut session| {
             if !s.hotwords.is_empty() {
                 session.set_context_phrases(
                     &s.hotwords.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -484,9 +484,9 @@ pub extern "C" fn avaflow_session_push(session: *mut Session, pcm: *const f32, l
             }
             // SAFETY: models pointer lives as long as the engine handle the
             // Dart side keeps alive for the whole session.
-            Ok(unsafe {
+            unsafe {
                 std::mem::transmute::<tinyasr::Session<'_>, tinyasr::Session<'static>>(session)
-            })
+            }
         });
         match opened {
             Ok(session) => {
@@ -678,7 +678,7 @@ pub extern "C" fn avaflow_file_poll(job: *mut FileJob) -> f32 {
     }
     j.inner.finish();
     let mut words: Vec<tinyasr::Word> = Vec::new();
-    while let Some(run) = j.inner.next() {
+    for run in &mut j.inner {
         words.extend(run);
     }
     j.transcript = Some(words);
@@ -932,7 +932,7 @@ fn resample_16k(input: &[f32], from_rate: u32) -> Result<Vec<f32>, String> {
             out.extend_from_slice(&ch[..out_frames]);
         }
     }
-    if input.len() % chunk != 0 {
+    if !input.len().is_multiple_of(chunk) {
         let rem = input[(input.len() / chunk) * chunk..].to_vec();
         let out_buf = resampler
             .process_partial(Some(&[rem]), None)
