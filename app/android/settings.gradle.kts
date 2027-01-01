@@ -25,6 +25,3 @@ plugins {
 
 include(":app")
 
-// AvaFlow: force plugin subprojects to compileSdk 36 (init script applied
-// to root before subprojects evaluate — see gradle-avaflow-init.gradle.kts).
-apply(from = "gradle-avaflow-init.gradle.kts")
