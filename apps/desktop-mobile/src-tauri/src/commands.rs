@@ -549,11 +549,12 @@ fn resolve_pack(state: &AppState, requested: Option<&str>) -> Result<String, Str
         }
     }
     let catalog = state.catalog()?;
-    catalog
+    // bind to a local first: the iterator temporary borrows `catalog`
+    let found = catalog
         .language_packs()
         .find(|p| installed.iter().any(|i| i == &p.id))
-        .map(|p| p.id.clone())
-        .ok_or_else(|| "no model pack installed yet — open the Models tab and download one".to_owned())
+        .map(|p| p.id.clone());
+    found.ok_or_else(|| "no model pack installed yet — open the Models tab and download one".to_owned())
 }
 
 #[tauri::command]
